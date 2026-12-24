@@ -1,0 +1,424 @@
+using System;
+using System.Drawing;
+using System.Reflection;
+using System.Threading;
+using System.Windows;
+using System.Windows.Forms;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using WpfApp = System.Windows.Application;
+
+namespace FixCursor
+{
+    internal static class Program
+    {
+        private const string MutexName = @"Local\FixCursor_SingleInstance_Mutex_v1";
+
+        private static AppSettings _settings;
+        private static HotkeyHost _hotkeyHost;
+        private static CursorMonitorService _monitorService;
+        private static NotifyIcon _trayIcon;
+        private static ToolStripMenuItem _trayRecoverItem;
+        private static ToolStripMenuItem _trayStartupItem;
+        private static MainWindow _mainWindow;
+        private static Icon _sharedAppIcon;
+
+        [STAThread]
+        public static int Main(string[] args)
+        {
+            bool startMinimized = false;
+            bool recoverNowOnly = false;
+
+            if (args != null)
+            {
+                foreach (string arg in args)
+                {
+                    if (string.Equals(arg, "--tray", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase))
+                    {
+                        startMinimized = true;
+                    }
+                    else if (string.Equals(arg, "--recover-now", StringComparison.OrdinalIgnoreCase))
+                    {
+                        recoverNowOnly = true;
+                    }
+                }
+            }
+
+            if (recoverNowOnly)
+            {
+                return RunOneShotRecovery();
+            }
+
+            bool createdNew;
+            using (Mutex mutex = new Mutex(true, MutexName, out createdNew))
+            {
+                if (!createdNew)
+                {
+                    // Existing instance already running -> bring its window to front
+                    if (HotkeyHost.ShowMeMessageId != 0)
+                    {
+                        NativeMethods.PostMessage(NativeMethods.HWND_BROADCAST, HotkeyHost.ShowMeMessageId, IntPtr.Zero, IntPtr.Zero);
+                    }
+                    return 0;
+                }
+
+                return RunApp(startMinimized);
+            }
+        }
+
+        private static int RunOneShotRecovery()
+        {
+            AppSettings settings = AppSettings.Load();
+            WpfApp app = new WpfApp();
+            app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            app.DispatcherUnhandledException += delegate(object sender, DispatcherUnhandledExceptionEventArgs e)
+            {
+                try
+                {
+                    string logPath = System.IO.Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "FixCursor",
+                        "error.log");
+                    string dir = System.IO.Path.GetDirectoryName(logPath);
+                    if (!System.IO.Directory.Exists(dir)) System.IO.Directory.CreateDirectory(dir);
+                    System.IO.File.AppendAllText(logPath, DateTime.Now.ToString("s") + " " + e.Exception.ToString() + Environment.NewLine);
+                }
+                catch { }
+            };
+
+            app.Startup += delegate
+            {
+                CursorRecoveryEngine.Recover(settings, "즉시 복구 실행", delegate(int x, int y)
+                {
+                    PingOverlayWindow.ShowAt(x, y);
+                });
+                settings.TotalRecoveries++;
+                settings.Save();
+
+                DispatcherTimer exitTimer = new DispatcherTimer();
+                exitTimer.Interval = TimeSpan.FromMilliseconds(settings.ShowPingOverlay ? 1120 : 120);
+                exitTimer.Tick += delegate
+                {
+                    exitTimer.Stop();
+                    app.Shutdown(0);
+                };
+                exitTimer.Start();
+            };
+
+            return app.Run();
+        }
+
+        private static int RunApp(bool startMinimized)
+        {
+            System.Windows.Forms.Application.EnableVisualStyles();
+
+            WpfApp app = new WpfApp();
+            app.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            app.DispatcherUnhandledException += delegate(object sender, DispatcherUnhandledExceptionEventArgs e)
+            {
+                try
+                {
+                    string logPath = System.IO.Path.Combine(
+                        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                        "FixCursor",
+                        "error.log");
+                    string dir = System.IO.Path.GetDirectoryName(logPath);
+                    if (!System.IO.Directory.Exists(dir)) System.IO.Directory.CreateDirectory(dir);
+                    System.IO.File.AppendAllText(logPath, DateTime.Now.ToString("s") + " " + e.Exception.ToString() + Environment.NewLine);
+                }
+                catch { }
+            };
+
+            app.Startup += delegate
+            {
+                _settings = AppSettings.Load();
+                _sharedAppIcon = LoadExecutableIcon();
+                ImageSource wpfIcon = CreateWpfIcon(_sharedAppIcon);
+
+                _hotkeyHost = new HotkeyHost();
+                bool hotkeyOk = _hotkeyHost.Register(_settings.HotkeyModifiers, _settings.HotkeyVk);
+                _hotkeyHost.HotkeyPressed += delegate
+                {
+                    ExecuteRecovery("전역 단축키");
+                };
+                _hotkeyHost.ShowRequested += delegate
+                {
+                    ShowMainWindow();
+                };
+
+                _monitorService = new CursorMonitorService(_settings, delegate(string reason)
+                {
+                    ExecuteRecovery(reason);
+                });
+
+                SetupTrayIcon();
+
+                _mainWindow = new MainWindow(
+                    _settings,
+                    wpfIcon,
+                    hotkeyOk,
+                    ExecuteRecovery,
+                    ShowPingAtCurrentCursor,
+                    ChangeHotkey,
+                    OnSettingsChanged,
+                    OnMinimizedToTray,
+                    ExitApplication);
+
+                if (!startMinimized)
+                {
+                    ShowMainWindow();
+                }
+            };
+
+            app.Exit += delegate
+            {
+                Cleanup();
+            };
+
+            return app.Run();
+        }
+
+        private static RecoveryResult ExecuteRecovery(string reason)
+        {
+            if (_monitorService != null)
+            {
+                _monitorService.NotifyManualRecovery();
+            }
+
+            RecoveryResult res = CursorRecoveryEngine.Recover(_settings, reason, delegate(int x, int y)
+            {
+                PingOverlayWindow.ShowAt(x, y);
+            });
+
+            if (res != null)
+            {
+                _settings.TotalRecoveries++;
+                _settings.Save();
+                if (_mainWindow != null)
+                {
+                    _mainWindow.ShowRecoveryResult(res);
+                }
+            }
+            return res;
+        }
+
+        private static void ShowPingAtCurrentCursor()
+        {
+            CursorStatusInfo status = CursorRecoveryEngine.GetCursorStatus();
+            PingOverlayWindow.ShowAt(status.X, status.Y);
+        }
+
+        private static bool ChangeHotkey(uint mods, uint vk)
+        {
+            bool ok = _hotkeyHost.Register(mods, vk);
+            if (ok)
+            {
+                UpdateTrayLabels(mods, vk);
+            }
+            return ok;
+        }
+
+        private static void OnSettingsChanged()
+        {
+            if (_monitorService != null)
+            {
+                _monitorService.RefreshTimerState();
+            }
+            if (_trayStartupItem != null)
+            {
+                _trayStartupItem.Checked = AppSettings.IsRunAtStartupEnabled();
+            }
+        }
+
+        private static void OnMinimizedToTray()
+        {
+            if (_settings != null && _settings.ShowTrayMinimizeHint && _trayIcon != null)
+            {
+                _settings.ShowTrayMinimizeHint = false;
+                _settings.Save();
+                string hk = AppSettings.FormatHotkey(_settings.HotkeyModifiers, _settings.HotkeyVk);
+                _trayIcon.ShowBalloonTip(
+                    2600,
+                    "FixCursor가 트레이에서 실행 중입니다",
+                    string.Format("커서가 사라지면 언제든 {0} 을 누르거나 마우스를 흔들어 보세요.", hk),
+                    ToolTipIcon.Info);
+            }
+        }
+
+        private static void SetupTrayIcon()
+        {
+            ContextMenuStrip menu = new ContextMenuStrip();
+
+            _trayRecoverItem = new ToolStripMenuItem();
+            _trayRecoverItem.Font = new Font(_trayRecoverItem.Font, System.Drawing.FontStyle.Bold);
+            _trayRecoverItem.Click += delegate { ExecuteRecovery("트레이 메뉴"); };
+            menu.Items.Add(_trayRecoverItem);
+
+            ToolStripMenuItem pingItem = new ToolStripMenuItem("커서 위치 핑만 표시");
+            pingItem.Click += delegate { ShowPingAtCurrentCursor(); };
+            menu.Items.Add(pingItem);
+
+            menu.Items.Add(new ToolStripSeparator());
+
+            ToolStripMenuItem openItem = new ToolStripMenuItem("설정 창 열기");
+            openItem.Click += delegate { ShowMainWindow(); };
+            menu.Items.Add(openItem);
+
+            _trayStartupItem = new ToolStripMenuItem("Windows 시작 시 자동 실행");
+            _trayStartupItem.CheckOnClick = false;
+            _trayStartupItem.Checked = AppSettings.IsRunAtStartupEnabled();
+            _trayStartupItem.Click += delegate
+            {
+                bool next = !AppSettings.IsRunAtStartupEnabled();
+                AppSettings.SetRunAtStartup(next);
+                _trayStartupItem.Checked = AppSettings.IsRunAtStartupEnabled();
+                if (_mainWindow != null) _mainWindow.SyncStartupToggle();
+            };
+            menu.Items.Add(_trayStartupItem);
+
+            menu.Items.Add(new ToolStripSeparator());
+
+            ToolStripMenuItem blogItem = new ToolStripMenuItem("App Craft 블로그 (무료 앱 더보기)");
+            blogItem.Click += delegate { AppLinks.OpenUrl(AppLinks.BlogFromTrayUrl); };
+            menu.Items.Add(blogItem);
+
+            ToolStripMenuItem updateItem = new ToolStripMenuItem("최신 버전 확인 (GitHub)");
+            updateItem.Click += delegate { AppLinks.OpenUrl(AppLinks.GitHubReleasesUrl); };
+            menu.Items.Add(updateItem);
+
+            ToolStripMenuItem shareItem = new ToolStripMenuItem("친구에게 추천 링크 복사");
+            shareItem.Click += delegate
+            {
+                if (AppLinks.CopyShareMessage() && _trayIcon != null)
+                {
+                    _trayIcon.ShowBalloonTip(
+                        2200,
+                        "추천 링크가 복사되었습니다",
+                        "메신저나 커뮤니티에 붙여넣어 FixCursor와 블로그를 공유해 보세요!",
+                        ToolTipIcon.Info);
+                }
+            };
+            menu.Items.Add(shareItem);
+
+            menu.Items.Add(new ToolStripSeparator());
+
+            ToolStripMenuItem exitItem = new ToolStripMenuItem("완전 종료");
+            exitItem.Click += delegate { ExitApplication(); };
+            menu.Items.Add(exitItem);
+
+            _trayIcon = new NotifyIcon();
+            _trayIcon.Icon = _sharedAppIcon ?? SystemIcons.Application;
+            _trayIcon.ContextMenuStrip = menu;
+            _trayIcon.Visible = true;
+            _trayIcon.MouseClick += delegate(object s, MouseEventArgs e)
+            {
+                if (e.Button == MouseButtons.Left)
+                {
+                    ShowMainWindow();
+                }
+            };
+            _trayIcon.DoubleClick += delegate { ShowMainWindow(); };
+
+            UpdateTrayLabels(_settings.HotkeyModifiers, _settings.HotkeyVk);
+        }
+
+        private static void UpdateTrayLabels(uint mods, uint vk)
+        {
+            string hk = AppSettings.FormatHotkey(mods, vk);
+            if (_trayRecoverItem != null)
+            {
+                _trayRecoverItem.Text = string.Format("지금 커서 되살리기 ({0})", hk);
+            }
+            if (_trayIcon != null)
+            {
+                string tip = string.Format("FixCursor — 커서 복구 ({0})", hk);
+                if (tip.Length > 63) tip = tip.Substring(0, 63);
+                _trayIcon.Text = tip;
+            }
+        }
+
+        private static void ShowMainWindow()
+        {
+            if (_mainWindow == null) return;
+            if (!_mainWindow.IsVisible)
+            {
+                _mainWindow.Show();
+            }
+            if (_mainWindow.WindowState == WindowState.Minimized)
+            {
+                _mainWindow.WindowState = WindowState.Normal;
+            }
+            _mainWindow.Activate();
+            _mainWindow.Topmost = true;
+            _mainWindow.Topmost = false;
+            _mainWindow.Focus();
+        }
+
+        private static void ExitApplication()
+        {
+            if (_mainWindow != null)
+            {
+                _mainWindow.AllowRealClose();
+                try { _mainWindow.Close(); } catch { }
+            }
+            WpfApp.Current.Shutdown(0);
+        }
+
+        private static void Cleanup()
+        {
+            if (_monitorService != null)
+            {
+                _monitorService.Stop();
+                _monitorService = null;
+            }
+            if (_hotkeyHost != null)
+            {
+                _hotkeyHost.Dispose();
+                _hotkeyHost = null;
+            }
+            if (_trayIcon != null)
+            {
+                _trayIcon.Visible = false;
+                _trayIcon.Dispose();
+                _trayIcon = null;
+            }
+            if (_sharedAppIcon != null)
+            {
+                _sharedAppIcon.Dispose();
+                _sharedAppIcon = null;
+            }
+        }
+
+        private static Icon LoadExecutableIcon()
+        {
+            try
+            {
+                string exePath = Assembly.GetExecutingAssembly().Location;
+                return Icon.ExtractAssociatedIcon(exePath);
+            }
+            catch
+            {
+                return SystemIcons.Application;
+            }
+        }
+
+        private static ImageSource CreateWpfIcon(Icon icon)
+        {
+            if (icon == null) return null;
+            try
+            {
+                return Imaging.CreateBitmapSourceFromHIcon(
+                    icon.Handle,
+                    Int32Rect.Empty,
+                    BitmapSizeOptions.FromEmptyOptions());
+            }
+            catch
+            {
+                return null;
+            }
+        }
+    }
+}
