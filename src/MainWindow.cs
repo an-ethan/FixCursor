@@ -637,22 +637,19 @@ namespace FixCursor
             Grid.SetColumn(hubTitle, 0);
             topRow.Children.Add(hubTitle);
 
-            TextBlock versionLink = new TextBlock
+            TextBlock versionLabel = new TextBlock
             {
-                Text = "GitHub · " + AppLinks.AppVersion + " ↗",
+                Text = AppLinks.AppVersion,
                 FontSize = 11,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = AccentBlue,
-                Cursor = Cursors.Hand,
-                VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = "FixCursor GitHub 저장소 열기"
+                Foreground = TextSecondary,
+                VerticalAlignment = VerticalAlignment.Center
             };
-            versionLink.MouseLeftButtonUp += delegate { AppLinks.OpenUrl(AppLinks.GitHubRepoUrl); };
-            Grid.SetColumn(versionLink, 1);
-            topRow.Children.Add(versionLink);
+            Grid.SetColumn(versionLabel, 1);
+            topRow.Children.Add(versionLabel);
             sp.Children.Add(topRow);
 
-            // 3 compact action buttons
+            // 3 compact blog-focused action buttons
             Grid btnGrid = new Grid();
             btnGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             btnGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
@@ -661,7 +658,7 @@ namespace FixCursor
             btnGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
             Button blogBtn = CreateAccentSoftButton("블로그 바로가기", 32);
-            blogBtn.ToolTip = "App Craft 개발자 블로그에서 더 많은 무료 앱 보기";
+            blogBtn.ToolTip = "블로그에서 더 많은 무료 유틸리티 보기";
             blogBtn.Click += delegate { AppLinks.OpenUrl(AppLinks.BlogFromAppUrl); };
             Grid.SetColumn(blogBtn, 0);
             btnGrid.Children.Add(blogBtn);
@@ -669,20 +666,20 @@ namespace FixCursor
             Button updateBtn = CreateSecondaryButton("최신 버전 확인", 32);
             updateBtn.Padding = new Thickness(6, 0, 6, 0);
             updateBtn.FontSize = 11.5;
-            updateBtn.ToolTip = "GitHub Releases에서 최신 버전을 확인합니다";
-            updateBtn.Click += delegate { AppLinks.OpenUrl(AppLinks.GitHubReleasesUrl); };
+            updateBtn.ToolTip = "블로그 배포 페이지에서 최신 버전을 확인하고 다운로드합니다";
+            updateBtn.Click += delegate { AppLinks.OpenUrl(AppLinks.BlogUpdateFromAppUrl); };
             Grid.SetColumn(updateBtn, 2);
             btnGrid.Children.Add(updateBtn);
 
             Button shareBtn = CreateSecondaryButton("추천 링크 복사", 32);
             shareBtn.Padding = new Thickness(6, 0, 6, 0);
             shareBtn.FontSize = 11.5;
-            shareBtn.ToolTip = "지인에게 FixCursor와 블로그를 추천할 메시지를 복사합니다";
+            shareBtn.ToolTip = "지인에게 FixCursor 블로그 다운로드 링크를 공유할 메시지를 복사합니다";
             shareBtn.Click += delegate
             {
                 if (AppLinks.CopyShareMessage())
                 {
-                    ShowInfoToast("✓ 추천 메시지와 블로그 주소가 복사되었습니다! 카톡·커뮤니티에 붙여넣어 공유해 보세요.");
+                    ShowInfoToast("✓ FixCursor 블로그 추천 링크가 복사되었습니다! 카톡·커뮤니티에 붙여넣어 공유해 보세요.");
                 }
             };
             Grid.SetColumn(shareBtn, 4);

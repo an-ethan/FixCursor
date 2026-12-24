@@ -285,8 +285,8 @@ namespace FixCursor
             blogItem.Click += delegate { AppLinks.OpenUrl(AppLinks.BlogFromTrayUrl); };
             menu.Items.Add(blogItem);
 
-            ToolStripMenuItem updateItem = new ToolStripMenuItem("최신 버전 확인 (GitHub)");
-            updateItem.Click += delegate { AppLinks.OpenUrl(AppLinks.GitHubReleasesUrl); };
+            ToolStripMenuItem updateItem = new ToolStripMenuItem("최신 버전 확인 (블로그)");
+            updateItem.Click += delegate { AppLinks.OpenUrl(AppLinks.BlogUpdateFromTrayUrl); };
             menu.Items.Add(updateItem);
 
             ToolStripMenuItem shareItem = new ToolStripMenuItem("친구에게 추천 링크 복사");
