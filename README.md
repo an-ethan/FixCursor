@@ -2,8 +2,8 @@
 
 > Windows 사용 중 마우스 커서가 갑자기 사라지거나, 투명해지거나, 구석에 갇혔을 때 **단축키 한 번** 또는 **마우스 흔들기**로 즉시 되살리는 가벼운 단일 실행 파일(`.exe`) 트레이 앱입니다.
 
-[![Download Latest Release](https://img.shields.io/badge/Download-FixCursor%20v1.0.0-2563EB?style=for-the-badge&logo=windows)](https://github.com/an-ethan/FixCursor/releases/latest)
-[![App Craft Blog](https://img.shields.io/badge/Blog-App%20Craft-06B6D4?style=for-the-badge&logo=blogger)](https://app-craft.blogspot.com/)
+[![Download on Blog](https://img.shields.io/badge/Download-블로그에서%20다운로드-2563EB?style=for-the-badge&logo=blogger)](https://app-craft.blogspot.com/2026/12/blog-post_23.html)
+[![App Craft Blog](https://img.shields.io/badge/More%20Apps-App%20Craft-06B6D4?style=for-the-badge)](https://app-craft.blogspot.com/)
 
 <p align="center">
   <img src="assets/screenshot.png" alt="FixCursor 실행 화면" width="420"/>
@@ -13,7 +13,7 @@
 
 ## 빠른 다운로드 및 실행
 
-1. [**Releases 최신 버전**](https://github.com/an-ethan/FixCursor/releases/latest)에서 `FixCursor.zip` (또는 `FixCursor.exe`)을 다운로드합니다.
+1. [**공식 블로그 배포 페이지**](https://app-craft.blogspot.com/2026/12/blog-post_23.html)에서 최신 버전 `FixCursor.zip`을 다운로드합니다.
 2. 별도 설치 없이 **`FixCursor.exe`** 를 바로 실행합니다.
 3. 창을 닫아도 작업 표시줄 오른쪽 **시스템 트레이**에서 조용히 대기합니다.
 
