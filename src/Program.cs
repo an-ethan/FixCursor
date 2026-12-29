@@ -242,8 +242,8 @@ namespace FixCursor
                 string hk = AppSettings.FormatHotkey(_settings.HotkeyModifiers, _settings.HotkeyVk);
                 _trayIcon.ShowBalloonTip(
                     2600,
-                    "FixCursor가 트레이에서 실행 중입니다",
-                    string.Format("커서가 사라지면 언제든 {0} 을 누르거나 마우스를 흔들어 보세요.", hk),
+                    "FixCursor가 트레이에서 대기 중입니다",
+                    string.Format("커서가 사라지면 {0} 을 누르거나 마우스를 빠르게 흔들어 주세요.", hk),
                     ToolTipIcon.Info);
             }
         }
@@ -257,7 +257,7 @@ namespace FixCursor
             _trayRecoverItem.Click += delegate { ExecuteRecovery("트레이 메뉴"); };
             menu.Items.Add(_trayRecoverItem);
 
-            ToolStripMenuItem pingItem = new ToolStripMenuItem("커서 위치 핑만 표시");
+            ToolStripMenuItem pingItem = new ToolStripMenuItem("커서 위치 표시");
             pingItem.Click += delegate { ShowPingAtCurrentCursor(); };
             menu.Items.Add(pingItem);
 
@@ -281,15 +281,19 @@ namespace FixCursor
 
             menu.Items.Add(new ToolStripSeparator());
 
-            ToolStripMenuItem blogItem = new ToolStripMenuItem("App Craft 블로그 (무료 앱 더보기)");
-            blogItem.Click += delegate { AppLinks.OpenUrl(AppLinks.BlogFromTrayUrl); };
-            menu.Items.Add(blogItem);
-
-            ToolStripMenuItem updateItem = new ToolStripMenuItem("최신 버전 확인 (블로그)");
+            ToolStripMenuItem updateItem = new ToolStripMenuItem("최신 버전 확인 · 다운로드 (블로그)");
             updateItem.Click += delegate { AppLinks.OpenUrl(AppLinks.BlogUpdateFromTrayUrl); };
             menu.Items.Add(updateItem);
 
-            ToolStripMenuItem shareItem = new ToolStripMenuItem("친구에게 추천 링크 복사");
+            ToolStripMenuItem blogItem = new ToolStripMenuItem("다른 무료 앱 보기 (App Craft 블로그)");
+            blogItem.Click += delegate { AppLinks.OpenUrl(AppLinks.BlogFromTrayUrl); };
+            menu.Items.Add(blogItem);
+
+            ToolStripMenuItem ksecItem = new ToolStripMenuItem("함께 쓰기: K-SecRemover (보안 프로그램 정리)");
+            ksecItem.Click += delegate { AppLinks.OpenUrl(AppLinks.KSecRemoverFromTrayUrl); };
+            menu.Items.Add(ksecItem);
+
+            ToolStripMenuItem shareItem = new ToolStripMenuItem("블로그 추천 링크 복사");
             shareItem.Click += delegate
             {
                 if (AppLinks.CopyShareMessage() && _trayIcon != null)
@@ -297,7 +301,7 @@ namespace FixCursor
                     _trayIcon.ShowBalloonTip(
                         2200,
                         "추천 링크가 복사되었습니다",
-                        "메신저나 커뮤니티에 붙여넣어 FixCursor와 블로그를 공유해 보세요!",
+                        "메신저나 문서에 붙여넣어 블로그 다운로드 주소를 공유할 수 있습니다.",
                         ToolTipIcon.Info);
                 }
             };
@@ -305,7 +309,7 @@ namespace FixCursor
 
             menu.Items.Add(new ToolStripSeparator());
 
-            ToolStripMenuItem exitItem = new ToolStripMenuItem("완전 종료");
+            ToolStripMenuItem exitItem = new ToolStripMenuItem("종료");
             exitItem.Click += delegate { ExitApplication(); };
             menu.Items.Add(exitItem);
 
@@ -330,11 +334,11 @@ namespace FixCursor
             string hk = AppSettings.FormatHotkey(mods, vk);
             if (_trayRecoverItem != null)
             {
-                _trayRecoverItem.Text = string.Format("지금 커서 되살리기 ({0})", hk);
+                _trayRecoverItem.Text = string.Format("지금 커서 복구 ({0})", hk);
             }
             if (_trayIcon != null)
             {
-                string tip = string.Format("FixCursor — 커서 복구 ({0})", hk);
+                string tip = string.Format("FixCursor - 마우스 커서 복구 ({0})", hk);
                 if (tip.Length > 63) tip = tip.Substring(0, 63);
                 _trayIcon.Text = tip;
             }

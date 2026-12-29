@@ -5,12 +5,11 @@ using System.IO;
 using System.Reflection;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Markup;
 using System.Windows.Media;
-using System.Windows.Media.Effects;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
@@ -33,13 +32,13 @@ namespace FixCursor
         private bool _isSyncingUi;
 
         // Dynamic UI references
-        private Border _statusBadgeBorder;
-        private Ellipse _statusBadgeDot;
-        private TextBlock _statusBadgeText;
+        private Ellipse _statusDot;
+        private TextBlock _statusText;
 
-        private TextBlock _heroHotkeyHintText;
+        private TextBlock _primaryHotkeyHint;
         private Ellipse _liveCursorDot;
-        private TextBlock _liveCursorText;
+        private TextBlock _liveCursorStateText;
+        private TextBlock _liveCursorCoordText;
 
         private Border _feedbackBanner;
         private TextBlock _feedbackText;
@@ -59,14 +58,23 @@ namespace FixCursor
         private CheckBox _chkIgnoreFullscreen;
         private CheckBox _chkStartup;
 
-        private static readonly FontFamily UiFont = new FontFamily("Malgun Gothic, Segoe UI, sans-serif");
-        private static readonly Brush PageBg = new SolidColorBrush(Color.FromRgb(244, 246, 250));
-        private static readonly Brush CardBg = Brushes.White;
-        private static readonly Brush CardBorder = new SolidColorBrush(Color.FromRgb(226, 232, 240));
-        private static readonly Brush TextPrimary = new SolidColorBrush(Color.FromRgb(15, 23, 42));
-        private static readonly Brush TextSecondary = new SolidColorBrush(Color.FromRgb(100, 116, 139));
-        private static readonly Brush AccentBlue = new SolidColorBrush(Color.FromRgb(37, 99, 235));
-        private static readonly Brush AccentCyan = new SolidColorBrush(Color.FromRgb(6, 182, 212));
+        // Calm Windows 11 native utility palette
+        private static readonly FontFamily UiFont = new FontFamily("Malgun Gothic, Segoe UI");
+        private static readonly Brush PageBg = new SolidColorBrush(Color.FromRgb(243, 243, 243));
+        private static readonly Brush SurfaceBg = Brushes.White;
+        private static readonly Brush FooterBg = new SolidColorBrush(Color.FromRgb(238, 238, 238));
+        private static readonly Brush InsetBg = new SolidColorBrush(Color.FromRgb(248, 248, 248));
+        private static readonly Brush BorderLight = new SolidColorBrush(Color.FromRgb(224, 224, 224));
+        private static readonly Brush BorderDivider = new SolidColorBrush(Color.FromRgb(236, 236, 236));
+        private static readonly Brush BorderInput = new SolidColorBrush(Color.FromRgb(204, 204, 204));
+
+        private static readonly Brush TextPrimary = new SolidColorBrush(Color.FromRgb(26, 26, 26));
+        private static readonly Brush TextSecondary = new SolidColorBrush(Color.FromRgb(96, 96, 96));
+        private static readonly Brush TextMuted = new SolidColorBrush(Color.FromRgb(112, 112, 112));
+        private static readonly Brush AccentBlue = new SolidColorBrush(Color.FromRgb(0, 103, 192));
+        private static readonly Brush AccentLink = new SolidColorBrush(Color.FromRgb(0, 90, 158));
+        private static readonly Brush StatusGreen = new SolidColorBrush(Color.FromRgb(15, 123, 15));
+        private static readonly Brush StatusAmber = new SolidColorBrush(Color.FromRgb(157, 93, 0));
 
         public MainWindow(
             AppSettings settings,
@@ -87,14 +95,20 @@ namespace FixCursor
             _onMinimizeToTray = onMinimizeToTray;
             _onExitRequested = onExitRequested;
 
-            Title = "FixCursor — 마우스 커서 살리기";
-            Width = 468;
+            Title = "FixCursor - 마우스 커서 살리기";
+            Width = 448;
             SizeToContent = SizeToContent.Height;
             MaxHeight = Math.Max(540, SystemParameters.WorkArea.Height - 24);
             ResizeMode = ResizeMode.CanMinimize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = PageBg;
             FontFamily = UiFont;
+            Focusable = true;
+            UseLayoutRounding = true;
+            SnapsToDevicePixels = true;
+            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Display);
+            TextOptions.SetTextRenderingMode(this, TextRenderingMode.ClearType);
+
             if (windowIcon != null)
             {
                 Icon = windowIcon;
@@ -112,7 +126,7 @@ namespace FixCursor
 
             BuildUi();
             SyncFromSettings();
-            UpdateHotkeyStatusBadge(initialHotkeyRegistered);
+            UpdateHotkeyStatus(initialHotkeyRegistered);
 
             _statusTimer = new DispatcherTimer();
             _statusTimer.Interval = TimeSpan.FromMilliseconds(250);
@@ -148,27 +162,27 @@ namespace FixCursor
         {
             if (result == null) return;
             string timeStr = result.Timestamp.ToString("HH:mm:ss");
-            string centerNote = result.MovedToCenter ? "화면 중앙 이동" : "현재 위치 복구";
+            string centerNote = result.MovedToCenter ? "화면 중앙 이동" : "현재 위치 유지";
             _feedbackText.Text = string.Format(
-                "✓ 커서 복구 완료 ({0} · {1} · {2}) · 누적 {3}회",
+                "복구 완료 ({0}, {1}, {2}) · 누적 {3}회",
                 result.Reason,
                 centerNote,
                 timeStr,
                 _settings.TotalRecoveries);
-            _feedbackBanner.Background = new SolidColorBrush(Color.FromRgb(236, 253, 245));
-            _feedbackBanner.BorderBrush = new SolidColorBrush(Color.FromRgb(167, 243, 208));
-            _feedbackText.Foreground = new SolidColorBrush(Color.FromRgb(6, 95, 70));
+            _feedbackBanner.Background = new SolidColorBrush(Color.FromRgb(235, 247, 237));
+            _feedbackBanner.BorderBrush = new SolidColorBrush(Color.FromRgb(183, 223, 189));
+            _feedbackText.Foreground = new SolidColorBrush(Color.FromRgb(20, 89, 32));
             _feedbackBanner.Visibility = Visibility.Visible;
             UpdateMilestoneBannerVisibility();
             UpdateLiveCursorIndicator();
         }
 
-        private void ShowInfoToast(string message)
+        private void ShowInfoNotice(string message)
         {
             _feedbackText.Text = message;
-            _feedbackBanner.Background = new SolidColorBrush(Color.FromRgb(239, 246, 255));
-            _feedbackBanner.BorderBrush = new SolidColorBrush(Color.FromRgb(191, 219, 254));
-            _feedbackText.Foreground = new SolidColorBrush(Color.FromRgb(30, 64, 175));
+            _feedbackBanner.Background = new SolidColorBrush(Color.FromRgb(237, 244, 252));
+            _feedbackBanner.BorderBrush = new SolidColorBrush(Color.FromRgb(183, 213, 242));
+            _feedbackText.Foreground = new SolidColorBrush(Color.FromRgb(25, 68, 112));
             _feedbackBanner.Visibility = Visibility.Visible;
         }
 
@@ -179,23 +193,19 @@ namespace FixCursor
             _milestoneBanner.Visibility = shouldShow ? Visibility.Visible : Visibility.Collapsed;
         }
 
-        public void UpdateHotkeyStatusBadge(bool registered)
+        public void UpdateHotkeyStatus(bool registered)
         {
             if (registered)
             {
-                _statusBadgeBorder.Background = new SolidColorBrush(Color.FromRgb(236, 253, 245));
-                _statusBadgeBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(167, 243, 208));
-                _statusBadgeDot.Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129));
-                _statusBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(6, 95, 70));
-                _statusBadgeText.Text = "대기 중";
+                _statusDot.Fill = StatusGreen;
+                _statusText.Foreground = TextSecondary;
+                _statusText.Text = "대기 중";
             }
             else
             {
-                _statusBadgeBorder.Background = new SolidColorBrush(Color.FromRgb(255, 251, 235));
-                _statusBadgeBorder.BorderBrush = new SolidColorBrush(Color.FromRgb(253, 230, 138));
-                _statusBadgeDot.Fill = new SolidColorBrush(Color.FromRgb(245, 158, 11));
-                _statusBadgeText.Foreground = new SolidColorBrush(Color.FromRgb(146, 64, 14));
-                _statusBadgeText.Text = "단축키 충돌";
+                _statusDot.Fill = StatusAmber;
+                _statusText.Foreground = StatusAmber;
+                _statusText.Text = "단축키 충돌";
             }
         }
 
@@ -227,64 +237,97 @@ namespace FixCursor
 
         private void BuildUi()
         {
-            ControlTemplate toggleTemplate = CreateToggleSwitchTemplate();
+            ControlTemplate checkboxTemplate = CreateNativeCheckBoxTemplate();
 
-            StackPanel root = new StackPanel();
-            root.Margin = new Thickness(18, 16, 18, 16);
+            StackPanel shell = new StackPanel();
 
-            // 1. Header
+            // 1. Compact Native Header Strip
+            Border headerBar = new Border
+            {
+                Background = SurfaceBg,
+                BorderBrush = BorderLight,
+                BorderThickness = new Thickness(0, 0, 0, 1),
+                Padding = new Thickness(16, 12, 16, 12)
+            };
+
             Grid header = new Grid();
-            header.Margin = new Thickness(0, 0, 0, 14);
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             header.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            UIElement logoBadge = CreateLogoBadge();
-            Grid.SetColumn(logoBadge, 0);
-            header.Children.Add(logoBadge);
+            UIElement logo = CreateAppIcon();
+            Grid.SetColumn(logo, 0);
+            header.Children.Add(logo);
 
-            StackPanel titleStack = new StackPanel();
-            titleStack.VerticalAlignment = VerticalAlignment.Center;
-            titleStack.Margin = new Thickness(12, 0, 0, 0);
+            StackPanel titleStack = new StackPanel
+            {
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(11, 0, 8, 0)
+            };
 
-            TextBlock titleText = new TextBlock();
-            titleText.Text = "FixCursor";
-            titleText.FontSize = 19;
-            titleText.FontWeight = FontWeights.Bold;
-            titleText.Foreground = TextPrimary;
+            StackPanel titleRow = new StackPanel { Orientation = Orientation.Horizontal };
+            titleRow.Children.Add(new TextBlock
+            {
+                Text = "FixCursor",
+                FontSize = 15.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = TextPrimary,
+                VerticalAlignment = VerticalAlignment.Bottom
+            });
+            titleRow.Children.Add(new TextBlock
+            {
+                Text = AppLinks.AppVersion,
+                FontSize = 11,
+                Foreground = TextMuted,
+                Margin = new Thickness(6, 0, 0, 1.5),
+                VerticalAlignment = VerticalAlignment.Bottom
+            });
 
-            TextBlock subtitleText = new TextBlock();
-            subtitleText.Text = "사라진 마우스 커서를 한 번에 되살리는 도구";
-            subtitleText.FontSize = 12;
-            subtitleText.Foreground = TextSecondary;
-            subtitleText.Margin = new Thickness(0, 2, 0, 0);
+            TextBlock subtitleText = new TextBlock
+            {
+                Text = "마우스 커서 복구 유틸리티",
+                FontSize = 11.5,
+                Foreground = TextSecondary,
+                Margin = new Thickness(0, 1, 0, 0)
+            };
 
-            titleStack.Children.Add(titleText);
+            titleStack.Children.Add(titleRow);
             titleStack.Children.Add(subtitleText);
             Grid.SetColumn(titleStack, 1);
             header.Children.Add(titleStack);
 
-            _statusBadgeBorder = new Border();
-            _statusBadgeBorder.CornerRadius = new CornerRadius(12);
-            _statusBadgeBorder.BorderThickness = new Thickness(1);
-            _statusBadgeBorder.Padding = new Thickness(10, 5, 11, 5);
-            _statusBadgeBorder.VerticalAlignment = VerticalAlignment.Center;
+            StackPanel statusRow = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            _statusDot = new Ellipse
+            {
+                Width = 7,
+                Height = 7,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+            _statusText = new TextBlock
+            {
+                FontSize = 11.5,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            statusRow.Children.Add(_statusDot);
+            statusRow.Children.Add(_statusText);
+            Grid.SetColumn(statusRow, 2);
+            header.Children.Add(statusRow);
 
-            StackPanel badgeContent = new StackPanel { Orientation = Orientation.Horizontal };
-            _statusBadgeDot = new Ellipse { Width = 8, Height = 8, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
-            _statusBadgeText = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-            badgeContent.Children.Add(_statusBadgeDot);
-            badgeContent.Children.Add(_statusBadgeText);
-            _statusBadgeBorder.Child = badgeContent;
-            Grid.SetColumn(_statusBadgeBorder, 2);
-            header.Children.Add(_statusBadgeBorder);
+            headerBar.Child = header;
+            shell.Children.Add(headerBar);
 
-            root.Children.Add(header);
+            // 2. Main Body Area
+            StackPanel body = new StackPanel
+            {
+                Margin = new Thickness(16, 14, 16, 14)
+            };
 
-            // 2. Hero Action Card
-            Border heroCard = CreateCard();
-            StackPanel heroPanel = new StackPanel();
-
+            // Primary action row
             Grid actionRow = new Grid();
             actionRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             actionRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
@@ -296,89 +339,129 @@ namespace FixCursor
             {
                 if (_onRecoverRequested != null)
                 {
-                    RecoveryResult res = _onRecoverRequested("복구 버튼 클릭");
-                    ShowRecoveryResult(res);
+                    _onRecoverRequested("복구 버튼");
                 }
             };
             actionRow.Children.Add(recoverBtn);
 
-            Button pingBtn = CreateSecondaryButton("위치 핑", 48);
-            pingBtn.ToolTip = "현재 커서 위치에 원형 파동 효과를 표시합니다";
-            pingBtn.Padding = new Thickness(14, 0, 14, 0);
+            Button pingBtn = CreateSecondaryButton("위치 표시", 36);
+            pingBtn.MinWidth = 82;
+            pingBtn.Padding = new Thickness(12, 0, 12, 0);
+            pingBtn.ToolTip = "현재 커서 위치에 원형 파동을 표시해 눈으로 찾게 합니다.";
             Grid.SetColumn(pingBtn, 2);
             pingBtn.Click += delegate
             {
                 if (_onPingOnlyRequested != null) _onPingOnlyRequested();
             };
             actionRow.Children.Add(pingBtn);
+            body.Children.Add(actionRow);
 
-            heroPanel.Children.Add(actionRow);
+            // Live cursor status strip
+            Border liveBar = new Border
+            {
+                Background = SurfaceBg,
+                BorderBrush = BorderLight,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(10, 6, 10, 6),
+                Margin = new Thickness(0, 8, 0, 0)
+            };
+            Grid liveGrid = new Grid();
+            liveGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            liveGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            // Live cursor bar
-            Border liveBar = new Border();
-            liveBar.Background = new SolidColorBrush(Color.FromRgb(248, 250, 252));
-            liveBar.BorderBrush = new SolidColorBrush(Color.FromRgb(226, 232, 240));
-            liveBar.BorderThickness = new Thickness(1);
-            liveBar.CornerRadius = new CornerRadius(8);
-            liveBar.Padding = new Thickness(11, 7, 11, 7);
-            liveBar.Margin = new Thickness(0, 10, 0, 0);
+            StackPanel liveLeft = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            _liveCursorDot = new Ellipse
+            {
+                Width = 7,
+                Height = 7,
+                Fill = StatusGreen,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 7, 0)
+            };
+            _liveCursorStateText = new TextBlock
+            {
+                FontSize = 11.5,
+                Foreground = TextPrimary,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            liveLeft.Children.Add(_liveCursorDot);
+            liveLeft.Children.Add(_liveCursorStateText);
+            Grid.SetColumn(liveLeft, 0);
+            liveGrid.Children.Add(liveLeft);
 
-            StackPanel liveStack = new StackPanel { Orientation = Orientation.Horizontal };
-            _liveCursorDot = new Ellipse { Width = 8, Height = 8, Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129)), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) };
-            _liveCursorText = new TextBlock { FontSize = 12, Foreground = new SolidColorBrush(Color.FromRgb(51, 65, 85)), VerticalAlignment = VerticalAlignment.Center };
-            liveStack.Children.Add(_liveCursorDot);
-            liveStack.Children.Add(_liveCursorText);
-            liveBar.Child = liveStack;
-            heroPanel.Children.Add(liveBar);
+            _liveCursorCoordText = new TextBlock
+            {
+                FontSize = 11.5,
+                Foreground = TextSecondary,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            Grid.SetColumn(_liveCursorCoordText, 1);
+            liveGrid.Children.Add(_liveCursorCoordText);
 
-            // Recovery feedback banner
-            _feedbackBanner = new Border();
-            _feedbackBanner.CornerRadius = new CornerRadius(8);
-            _feedbackBanner.BorderThickness = new Thickness(1);
-            _feedbackBanner.Padding = new Thickness(11, 7, 11, 7);
-            _feedbackBanner.Margin = new Thickness(0, 8, 0, 0);
-            _feedbackBanner.Visibility = Visibility.Collapsed;
-            _feedbackText = new TextBlock { FontSize = 11.5, FontWeight = FontWeights.Medium, TextWrapping = TextWrapping.Wrap };
+            liveBar.Child = liveGrid;
+            body.Children.Add(liveBar);
+
+            // Feedback banner (collapsed by default)
+            _feedbackBanner = new Border
+            {
+                CornerRadius = new CornerRadius(4),
+                BorderThickness = new Thickness(1),
+                Padding = new Thickness(10, 6, 10, 6),
+                Margin = new Thickness(0, 7, 0, 0),
+                Visibility = Visibility.Collapsed
+            };
+            _feedbackText = new TextBlock
+            {
+                FontSize = 11.5,
+                TextWrapping = TextWrapping.Wrap
+            };
             _feedbackBanner.Child = _feedbackText;
-            heroPanel.Children.Add(_feedbackBanner);
+            body.Children.Add(_feedbackBanner);
 
-            // Milestone thank-you promo banner (shown gently after 3+ recoveries, dismissible)
-            _milestoneBanner = new Border();
-            _milestoneBanner.Background = new SolidColorBrush(Color.FromRgb(238, 242, 255));
-            _milestoneBanner.BorderBrush = new SolidColorBrush(Color.FromRgb(199, 210, 254));
-            _milestoneBanner.BorderThickness = new Thickness(1);
-            _milestoneBanner.CornerRadius = new CornerRadius(8);
-            _milestoneBanner.Padding = new Thickness(10, 6, 8, 6);
-            _milestoneBanner.Margin = new Thickness(0, 8, 0, 0);
-            _milestoneBanner.Visibility = Visibility.Collapsed;
-
+            // Quiet milestone notice (after 3+ recoveries, dismissible)
+            _milestoneBanner = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(237, 244, 252)),
+                BorderBrush = new SolidColorBrush(Color.FromRgb(183, 213, 242)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = new Thickness(10, 6, 10, 6),
+                Margin = new Thickness(0, 7, 0, 0),
+                Visibility = Visibility.Collapsed
+            };
             Grid msGrid = new Grid();
             msGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            msGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             msGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             TextBlock msText = new TextBlock
             {
-                Text = "★ 도움이 되셨나요? App Craft 블로그에서 다른 무료 앱도 구경해 보세요 →",
-                FontSize = 11,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(Color.FromRgb(49, 46, 129)),
-                Cursor = Cursors.Hand,
+                Text = "복구가 도움이 되셨다면 다른 무료 도구도 확인해 보세요.",
+                FontSize = 11.2,
+                Foreground = new SolidColorBrush(Color.FromRgb(30, 58, 95)),
                 VerticalAlignment = VerticalAlignment.Center,
                 TextWrapping = TextWrapping.Wrap
             };
-            msText.MouseLeftButtonUp += delegate { AppLinks.OpenUrl(AppLinks.BlogFromMilestoneUrl); };
             Grid.SetColumn(msText, 0);
             msGrid.Children.Add(msText);
 
+            TextBlock msLink = CreateInlineLink("블로그 열기", delegate { AppLinks.OpenUrl(AppLinks.BlogFromMilestoneUrl); });
+            msLink.FontSize = 11.2;
+            msLink.Margin = new Thickness(10, 0, 0, 0);
+            msLink.VerticalAlignment = VerticalAlignment.Center;
+            Grid.SetColumn(msLink, 1);
+            msGrid.Children.Add(msLink);
+
             TextBlock msClose = new TextBlock
             {
-                Text = "✕",
-                FontSize = 11,
-                Foreground = new SolidColorBrush(Color.FromRgb(99, 102, 241)),
+                Text = "닫기",
+                FontSize = 11.2,
+                Foreground = TextMuted,
                 Cursor = Cursors.Hand,
-                Margin = new Thickness(8, 0, 2, 0),
+                Margin = new Thickness(10, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = "다시 표시하지 않기"
+                ToolTip = "다시 표시하지 않음"
             };
             msClose.MouseLeftButtonUp += delegate
             {
@@ -386,48 +469,49 @@ namespace FixCursor
                 _settings.Save();
                 _milestoneBanner.Visibility = Visibility.Collapsed;
             };
-            Grid.SetColumn(msClose, 1);
+            Grid.SetColumn(msClose, 2);
             msGrid.Children.Add(msClose);
+
             _milestoneBanner.Child = msGrid;
-            heroPanel.Children.Add(_milestoneBanner);
+            body.Children.Add(_milestoneBanner);
 
-            heroCard.Child = heroPanel;
-            root.Children.Add(heroCard);
+            // 3. Hotkey Section
+            body.Children.Add(CreateSectionHeader("단축키", 13));
 
-            // 3. Hotkey Card
-            Border hotkeyCard = CreateCard();
-            hotkeyCard.Margin = new Thickness(0, 10, 0, 0);
-            StackPanel hkPanel = new StackPanel();
-
-            TextBlock hkTitle = new TextBlock { Text = "전역 복구 단축키", FontSize = 13.5, FontWeight = FontWeights.Bold, Foreground = TextPrimary };
-            TextBlock hkDesc = new TextBlock { Text = "어떤 프로그램 화면에서든 누르면 즉시 커서를 복구합니다", FontSize = 11.5, Foreground = TextSecondary, Margin = new Thickness(0, 2, 0, 10) };
-            hkPanel.Children.Add(hkTitle);
-            hkPanel.Children.Add(hkDesc);
+            Border hotkeyPanel = CreatePanel(new Thickness(10, 9, 10, 9));
+            StackPanel hkStack = new StackPanel();
 
             Grid hkRow = new Grid();
             hkRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             hkRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             hkRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            _hotkeyBox = new Border();
-            _hotkeyBox.Background = new SolidColorBrush(Color.FromRgb(248, 250, 252));
-            _hotkeyBox.BorderBrush = CardBorder;
-            _hotkeyBox.BorderThickness = new Thickness(1.2);
-            _hotkeyBox.CornerRadius = new CornerRadius(9);
-            _hotkeyBox.Padding = new Thickness(10, 6, 10, 6);
-            _hotkeyBox.MinHeight = 36;
-            _hotkeyBox.VerticalAlignment = VerticalAlignment.Center;
-            _hotkeyBox.Cursor = Cursors.Hand;
+            _hotkeyBox = new Border
+            {
+                Background = new SolidColorBrush(Color.FromRgb(250, 250, 250)),
+                BorderBrush = BorderInput,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Padding = new Thickness(8, 0, 8, 0),
+                Height = 30,
+                Cursor = Cursors.Hand,
+                ToolTip = "클릭한 뒤 원하는 키 조합을 누르면 변경됩니다."
+            };
             _hotkeyBox.MouseLeftButtonUp += delegate { StartHotkeyCapture(); };
 
-            _keycapsPanel = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            _keycapsPanel = new StackPanel
+            {
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
             _hotkeyBox.Child = _keycapsPanel;
             Grid.SetColumn(_hotkeyBox, 0);
             hkRow.Children.Add(_hotkeyBox);
 
-            _changeHotkeyBtn = CreateSecondaryButton("변경", 36);
-            _changeHotkeyBtn.Margin = new Thickness(8, 0, 0, 0);
-            _changeHotkeyBtn.Padding = new Thickness(12, 0, 12, 0);
+            _changeHotkeyBtn = CreateSecondaryButton("변경", 30);
+            _changeHotkeyBtn.MinWidth = 54;
+            _changeHotkeyBtn.Margin = new Thickness(6, 0, 0, 0);
+            _changeHotkeyBtn.Padding = new Thickness(10, 0, 10, 0);
             _changeHotkeyBtn.Click += delegate
             {
                 if (_isCapturingHotkey) StopHotkeyCapture(true);
@@ -436,10 +520,11 @@ namespace FixCursor
             Grid.SetColumn(_changeHotkeyBtn, 1);
             hkRow.Children.Add(_changeHotkeyBtn);
 
-            _resetHotkeyBtn = CreateSecondaryButton("기본값", 36);
-            _resetHotkeyBtn.Margin = new Thickness(6, 0, 0, 0);
-            _resetHotkeyBtn.Padding = new Thickness(10, 0, 10, 0);
-            _resetHotkeyBtn.ToolTip = "Ctrl + Alt + M 으로 초기화";
+            _resetHotkeyBtn = CreateSecondaryButton("기본값", 30);
+            _resetHotkeyBtn.MinWidth = 58;
+            _resetHotkeyBtn.Margin = new Thickness(5, 0, 0, 0);
+            _resetHotkeyBtn.Padding = new Thickness(9, 0, 9, 0);
+            _resetHotkeyBtn.ToolTip = "Ctrl + Alt + M 으로 초기화합니다.";
             _resetHotkeyBtn.Click += delegate
             {
                 StopHotkeyCapture(false);
@@ -448,73 +533,99 @@ namespace FixCursor
             Grid.SetColumn(_resetHotkeyBtn, 2);
             hkRow.Children.Add(_resetHotkeyBtn);
 
-            hkPanel.Children.Add(hkRow);
+            hkStack.Children.Add(hkRow);
 
             _hotkeyNoteText = new TextBlock
             {
                 FontSize = 11,
                 Foreground = TextSecondary,
-                Margin = new Thickness(2, 6, 0, 0),
+                Margin = new Thickness(1, 6, 0, 0),
                 Visibility = Visibility.Collapsed,
                 TextWrapping = TextWrapping.Wrap
             };
-            hkPanel.Children.Add(_hotkeyNoteText);
+            hkStack.Children.Add(_hotkeyNoteText);
 
-            hotkeyCard.Child = hkPanel;
-            root.Children.Add(hotkeyCard);
+            hotkeyPanel.Child = hkStack;
+            body.Children.Add(hotkeyPanel);
 
-            // 4. Options Card
-            Border optionsCard = CreateCard();
-            optionsCard.Margin = new Thickness(0, 10, 0, 0);
-            StackPanel optPanel = new StackPanel();
+            // 4. Settings Section (clean native checkboxes, tooltips for detail)
+            body.Children.Add(CreateSectionHeader("설정", 13));
 
-            TextBlock optHeader = new TextBlock
+            Border optionsPanel = CreatePanel(new Thickness(12, 10, 12, 10));
+            StackPanel optStack = new StackPanel();
+
+            _chkCenter = AddCheckBox(optStack, checkboxTemplate,
+                "주 모니터 중앙으로 이동",
+                "복구 시 커서를 주 모니터 중앙으로 이동시킵니다.",
+                new Thickness(0, 0, 0, 7));
+            _chkPing = AddCheckBox(optStack, checkboxTemplate,
+                "복구 시 커서 위치 표시 (원형 파동)",
+                "복구 직후 커서 주변에 짧은 원형 파동을 띄워 위치를 알려줍니다.",
+                new Thickness(0, 0, 0, 7));
+            _chkDeep = AddCheckBox(optStack, checkboxTemplate,
+                "강력 복구 (하드웨어 커서 재초기화)",
+                "그래픽 드라이버 오류로 투명해진 커서 레이어를 다시 초기화합니다.",
+                new Thickness(0));
+
+            optStack.Children.Add(CreateDivider());
+
+            _chkShake = AddCheckBox(optStack, checkboxTemplate,
+                "마우스를 빠르게 흔들면 자동 복구",
+                "단축키가 기억나지 않을 때 마우스를 좌우로 빠르게 흔들어 복구합니다.",
+                new Thickness(0, 0, 0, 7));
+            _chkAutoHidden = AddCheckBox(optStack, checkboxTemplate,
+                "숨겨진 커서 자동 감지 후 복구",
+                "커서가 숨겨진 상태로 일정 시간 이상 움직이면 자동으로 복구합니다.",
+                new Thickness(0, 0, 0, 7));
+            _chkIgnoreFullscreen = AddCheckBox(optStack, checkboxTemplate,
+                "전체 화면 앱(게임·영상)에서는 자동 복구 안 함",
+                "게임이나 동영상 전체 화면 시청 중 오작동을 방지합니다.",
+                new Thickness(0));
+
+            optStack.Children.Add(CreateDivider());
+
+            _chkStartup = AddCheckBox(optStack, checkboxTemplate,
+                "Windows 시작 시 트레이로 자동 실행",
+                "PC를 켤 때 창을 띄우지 않고 작업 표시줄 트레이에서 대기합니다.",
+                new Thickness(0));
+
+            HookCheckBoxEvents();
+
+            optionsPanel.Child = optStack;
+            body.Children.Add(optionsPanel);
+
+            // 5. Official Blog / Update & Sibling Tools Section
+            body.Children.Add(CreateSectionHeader("업데이트 및 무료 도구", 13));
+            body.Children.Add(CreateBlogInfoPanel());
+
+            shell.Children.Add(body);
+
+            // 6. Native Footer Action Bar
+            Border footerBar = new Border
             {
-                Text = "복구 및 편의 설정",
-                FontSize = 13.5,
-                FontWeight = FontWeights.Bold,
-                Foreground = TextPrimary,
-                Margin = new Thickness(0, 0, 0, 8)
+                Background = FooterBg,
+                BorderBrush = BorderLight,
+                BorderThickness = new Thickness(0, 1, 0, 0),
+                Padding = new Thickness(16, 10, 16, 10)
             };
-            optPanel.Children.Add(optHeader);
 
-            _chkCenter = AddToggleRow(optPanel, toggleTemplate, "주 모니터 중앙으로 이동", "복구 시 커서를 주 모니터 정중앙으로 불러옵니다", false);
-            _chkPing = AddToggleRow(optPanel, toggleTemplate, "복구 시 위치 핑 효과", "커서 주변에 원형 파동을 띄워 한눈에 찾게 합니다", true);
-            _chkDeep = AddToggleRow(optPanel, toggleTemplate, "강력 복구 (하드웨어 커서 재초기화)", "드라이버 오류로 투명해진 커서까지 강제로 새로고침합니다", true);
-            _chkShake = AddToggleRow(optPanel, toggleTemplate, "마우스 흔들어서 자동 복구", "마우스를 좌우로 빠르게 흔들면 자동으로 되살립니다", true);
-            _chkAutoHidden = AddToggleRow(optPanel, toggleTemplate, "숨겨진 커서 자동 감지 복구", "커서가 숨겨진 채로 계속 움직이면 자동으로 복구합니다", true);
-            _chkIgnoreFullscreen = AddToggleRow(optPanel, toggleTemplate, "전체 화면 앱(게임·영상) 자동 복구 제외", "게임이나 전체 화면 동영상 시청 중 오작동을 방지합니다", true);
-            _chkStartup = AddToggleRow(optPanel, toggleTemplate, "Windows 시작 시 트레이로 자동 실행", "PC를 켤 때 작업 표시줄 트레이에서 조용히 대기합니다", true);
-
-            HookToggleEvents();
-
-            optionsCard.Child = optPanel;
-            root.Children.Add(optionsCard);
-
-            // 5. App Craft Hub Card (Blog, Update/GitHub, Share, Cross-Promotion)
-            Border hubCard = CreateAppCraftHubCard();
-            hubCard.Margin = new Thickness(0, 10, 0, 0);
-            root.Children.Add(hubCard);
-
-            // 6. Footer
             Grid footer = new Grid();
-            footer.Margin = new Thickness(2, 12, 2, 0);
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
             TextBlock hint = new TextBlock
             {
-                Text = "창을 닫아도 트레이에서 계속 작동합니다",
-                FontSize = 11.5,
+                Text = "창을 닫아도 트레이에서 계속 실행됩니다",
+                FontSize = 11,
                 Foreground = TextSecondary,
                 VerticalAlignment = VerticalAlignment.Center
             };
             Grid.SetColumn(hint, 0);
             footer.Children.Add(hint);
 
-            Button hideBtn = CreateSecondaryButton("트레이로 숨기기", 32);
-            hideBtn.Padding = new Thickness(12, 0, 12, 0);
+            Button hideBtn = CreateSecondaryButton("트레이로 숨기기", 28);
+            hideBtn.Padding = new Thickness(11, 0, 11, 0);
             hideBtn.Click += delegate
             {
                 StopHotkeyCapture(false);
@@ -524,8 +635,10 @@ namespace FixCursor
             Grid.SetColumn(hideBtn, 1);
             footer.Children.Add(hideBtn);
 
-            Button exitBtn = CreateDangerGhostButton("완전 종료", 32);
+            Button exitBtn = CreateSecondaryButton("종료", 28);
+            exitBtn.MinWidth = 58;
             exitBtn.Margin = new Thickness(6, 0, 0, 0);
+            exitBtn.Padding = new Thickness(11, 0, 11, 0);
             exitBtn.Click += delegate
             {
                 if (_onExitRequested != null) _onExitRequested();
@@ -533,16 +646,19 @@ namespace FixCursor
             Grid.SetColumn(exitBtn, 2);
             footer.Children.Add(exitBtn);
 
-            root.Children.Add(footer);
+            footerBar.Child = footer;
+            shell.Children.Add(footerBar);
 
-            ScrollViewer scroller = new ScrollViewer();
-            scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-            scroller.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled;
-            scroller.Content = root;
+            ScrollViewer scroller = new ScrollViewer
+            {
+                VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled,
+                Content = shell
+            };
             Content = scroller;
         }
 
-        private UIElement CreateLogoBadge()
+        private UIElement CreateAppIcon()
         {
             try
             {
@@ -558,10 +674,13 @@ namespace FixCursor
                         bmp.EndInit();
                         bmp.Freeze();
 
-                        Image img = new Image();
-                        img.Source = bmp;
-                        img.Width = 44;
-                        img.Height = 44;
+                        Image img = new Image
+                        {
+                            Source = bmp,
+                            Width = 36,
+                            Height = 36,
+                            VerticalAlignment = VerticalAlignment.Center
+                        };
                         RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
                         return img;
                     }
@@ -569,294 +688,225 @@ namespace FixCursor
             }
             catch
             {
-                // Fallback to vector badge below.
+                // Fallback icon below.
             }
 
-            Border b = new Border();
-            b.Width = 42;
-            b.Height = 42;
-            b.CornerRadius = new CornerRadius(12);
-            b.Background = new LinearGradientBrush(
-                Color.FromRgb(37, 99, 235),
-                Color.FromRgb(6, 182, 212),
-                new Point(0, 0),
-                new Point(1, 1));
-
-            Canvas c = new Canvas { Width = 42, Height = 42 };
-
-            Ellipse ring = new Ellipse
+            Border fallback = new Border
             {
-                Width = 16,
-                Height = 16,
-                Stroke = new SolidColorBrush(Color.FromArgb(165, 255, 255, 255)),
-                StrokeThickness = 1.6
+                Width = 34,
+                Height = 34,
+                CornerRadius = new CornerRadius(6),
+                Background = AccentBlue,
+                VerticalAlignment = VerticalAlignment.Center
             };
-            Canvas.SetLeft(ring, 5);
-            Canvas.SetTop(ring, 4);
-            c.Children.Add(ring);
-
-            Polygon arrow = new Polygon();
-            arrow.Fill = Brushes.White;
-            arrow.Points = new PointCollection(new[]
+            fallback.Child = new TextBlock
             {
-                new Point(13, 10),
-                new Point(13, 31),
-                new Point(19, 26),
-                new Point(23.5, 34),
-                new Point(27.5, 31.8),
-                new Point(23, 24),
-                new Point(30, 23.5)
-            });
-            c.Children.Add(arrow);
-
-            b.Child = c;
-            return b;
+                Text = "FC",
+                FontSize = 13,
+                FontWeight = FontWeights.Bold,
+                Foreground = Brushes.White,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            return fallback;
         }
 
-        private Border CreateAppCraftHubCard()
+        private Border CreateBlogInfoPanel()
         {
-            Border card = CreateCard();
-            card.Padding = new Thickness(14, 11, 14, 11);
+            Border panel = CreatePanel(new Thickness(12, 10, 12, 10));
+            StackPanel stack = new StackPanel();
 
-            StackPanel sp = new StackPanel();
-
-            // Header row
+            // Top identity row
             Grid topRow = new Grid();
-            topRow.Margin = new Thickness(0, 0, 0, 8);
             topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             topRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-            TextBlock hubTitle = new TextBlock
+            StackPanel brandRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            brandRow.Children.Add(new TextBlock
             {
-                Text = "App Craft · 무료 도구 & 업데이트",
-                FontSize = 12.5,
-                FontWeight = FontWeights.Bold,
+                Text = "App Craft",
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
                 Foreground = TextPrimary,
                 VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(hubTitle, 0);
-            topRow.Children.Add(hubTitle);
-
-            TextBlock versionLabel = new TextBlock
+            });
+            brandRow.Children.Add(new TextBlock
             {
-                Text = AppLinks.AppVersion,
+                Text = " · 설치 없는 무료 Windows 도구 블로그",
                 FontSize = 11,
-                FontWeight = FontWeights.SemiBold,
                 Foreground = TextSecondary,
                 VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(versionLabel, 1);
-            topRow.Children.Add(versionLabel);
-            sp.Children.Add(topRow);
+            });
+            Grid.SetColumn(brandRow, 0);
+            topRow.Children.Add(brandRow);
 
-            // 3 compact blog-focused action buttons
-            Grid btnGrid = new Grid();
-            btnGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            btnGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
-            btnGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            btnGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
-            btnGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-
-            Button blogBtn = CreateAccentSoftButton("블로그 바로가기", 32);
-            blogBtn.ToolTip = "블로그에서 더 많은 무료 유틸리티 보기";
-            blogBtn.Click += delegate { AppLinks.OpenUrl(AppLinks.BlogFromAppUrl); };
-            Grid.SetColumn(blogBtn, 0);
-            btnGrid.Children.Add(blogBtn);
-
-            Button updateBtn = CreateSecondaryButton("최신 버전 확인", 32);
-            updateBtn.Padding = new Thickness(6, 0, 6, 0);
-            updateBtn.FontSize = 11.5;
-            updateBtn.ToolTip = "블로그 배포 페이지에서 최신 버전을 확인하고 다운로드합니다";
-            updateBtn.Click += delegate { AppLinks.OpenUrl(AppLinks.BlogUpdateFromAppUrl); };
-            Grid.SetColumn(updateBtn, 2);
-            btnGrid.Children.Add(updateBtn);
-
-            Button shareBtn = CreateSecondaryButton("추천 링크 복사", 32);
-            shareBtn.Padding = new Thickness(6, 0, 6, 0);
-            shareBtn.FontSize = 11.5;
-            shareBtn.ToolTip = "지인에게 FixCursor 블로그 다운로드 링크를 공유할 메시지를 복사합니다";
-            shareBtn.Click += delegate
+            TextBlock shareLink = CreateInlineLink("추천 링크 복사", delegate
             {
                 if (AppLinks.CopyShareMessage())
                 {
-                    ShowInfoToast("✓ FixCursor 블로그 추천 링크가 복사되었습니다! 카톡·커뮤니티에 붙여넣어 공유해 보세요.");
+                    ShowInfoNotice("블로그 다운로드 주소가 복사되었습니다. 메신저나 문서에 붙여넣어 공유할 수 있습니다.");
                 }
-            };
-            Grid.SetColumn(shareBtn, 4);
-            btnGrid.Children.Add(shareBtn);
+            });
+            shareLink.FontSize = 11;
+            shareLink.VerticalAlignment = VerticalAlignment.Center;
+            shareLink.ToolTip = "FixCursor 블로그 다운로드 주소를 클립보드에 복사합니다.";
+            Grid.SetColumn(shareLink, 1);
+            topRow.Children.Add(shareLink);
 
-            sp.Children.Add(btnGrid);
+            stack.Children.Add(topRow);
 
-            // Cross-promotion strip for sibling App Craft tool
-            Border promoStrip = new Border();
-            promoStrip.Background = new SolidColorBrush(Color.FromRgb(248, 250, 252));
-            promoStrip.BorderBrush = new SolidColorBrush(Color.FromRgb(226, 232, 240));
-            promoStrip.BorderThickness = new Thickness(1);
-            promoStrip.CornerRadius = new CornerRadius(8);
-            promoStrip.Padding = new Thickness(10, 6, 10, 6);
-            promoStrip.Margin = new Thickness(0, 8, 0, 0);
-            promoStrip.Cursor = Cursors.Hand;
-            promoStrip.ToolTip = "블로그에서 K-SecRemover 자세히 보기";
-            promoStrip.MouseLeftButtonUp += delegate { AppLinks.OpenUrl(AppLinks.KSecRemoverBlogUrl); };
+            // Clear blog update & browse buttons
+            Grid btnRow = new Grid { Margin = new Thickness(0, 8, 0, 0) };
+            btnRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            btnRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
+            btnRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            Grid promoGrid = new Grid();
-            promoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            promoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            promoGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            Button updateBtn = CreateSubtleAccentButton("최신 버전 확인 (블로그)", 28);
+            updateBtn.ToolTip = "공식 블로그 배포 글에서 최신 버전과 변경 내역을 확인합니다.";
+            updateBtn.Click += delegate { AppLinks.OpenUrl(AppLinks.BlogUpdateFromAppUrl); };
+            Grid.SetColumn(updateBtn, 0);
+            btnRow.Children.Add(updateBtn);
 
-            Border tag = new Border
+            Button blogBtn = CreateSecondaryButton("다른 무료 앱 둘러보기", 28);
+            blogBtn.FontSize = 11.5;
+            blogBtn.Padding = new Thickness(8, 0, 8, 0);
+            blogBtn.ToolTip = "App Craft 공식 블로그에서 다른 무료 유틸리티를 확인합니다.";
+            blogBtn.Click += delegate { AppLinks.OpenUrl(AppLinks.BlogFromAppUrl); };
+            Grid.SetColumn(blogBtn, 2);
+            btnRow.Children.Add(blogBtn);
+
+            stack.Children.Add(btnRow);
+
+            // Quiet sibling app row
+            Border siblingRow = new Border
             {
-                Background = new SolidColorBrush(Color.FromRgb(219, 234, 254)),
-                CornerRadius = new CornerRadius(5),
-                Padding = new Thickness(6, 1.5, 6, 1.5),
-                Margin = new Thickness(0, 0, 8, 0),
+                Background = InsetBg,
+                BorderBrush = new SolidColorBrush(Color.FromRgb(230, 230, 230)),
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(3),
+                Padding = new Thickness(9, 6, 9, 6),
+                Margin = new Thickness(0, 8, 0, 0),
+                Cursor = Cursors.Hand,
+                ToolTip = "블로그에서 K-SecRemover 안내 및 다운로드를 엽니다."
+            };
+            siblingRow.MouseLeftButtonUp += delegate { AppLinks.OpenUrl(AppLinks.KSecRemoverBlogUrl); };
+            siblingRow.MouseEnter += delegate { siblingRow.Background = new SolidColorBrush(Color.FromRgb(242, 246, 251)); };
+            siblingRow.MouseLeave += delegate { siblingRow.Background = InsetBg; };
+
+            TextBlock siblingText = new TextBlock
+            {
+                FontSize = 11.2,
+                TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            tag.Child = new TextBlock
-            {
-                Text = "함께 추천",
-                FontSize = 10.5,
-                FontWeight = FontWeights.Bold,
-                Foreground = AccentBlue
-            };
-            Grid.SetColumn(tag, 0);
-            promoGrid.Children.Add(tag);
+            siblingText.Inlines.Add(new Run("함께 쓰는 도구: ") { Foreground = TextSecondary });
+            siblingText.Inlines.Add(new Run("K-SecRemover") { Foreground = AccentLink, FontWeight = FontWeights.SemiBold });
+            siblingText.Inlines.Add(new Run(" (은행·공공기관 보안 프로그램 정리)") { Foreground = TextSecondary });
 
-            TextBlock promoText = new TextBlock
-            {
-                Text = "K-SecRemover — 은행·공공기관 보안 프로그램 정리기",
-                FontSize = 11,
-                FontWeight = FontWeights.Medium,
-                Foreground = new SolidColorBrush(Color.FromRgb(51, 65, 85)),
-                VerticalAlignment = VerticalAlignment.Center,
-                TextTrimming = TextTrimming.CharacterEllipsis
-            };
-            Grid.SetColumn(promoText, 1);
-            promoGrid.Children.Add(promoText);
+            siblingRow.Child = siblingText;
+            stack.Children.Add(siblingRow);
 
-            TextBlock arrowText = new TextBlock
-            {
-                Text = "↗",
-                FontSize = 11.5,
-                FontWeight = FontWeights.Bold,
-                Foreground = AccentBlue,
-                Margin = new Thickness(6, 0, 0, 0),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            Grid.SetColumn(arrowText, 2);
-            promoGrid.Children.Add(arrowText);
-
-            promoStrip.Child = promoGrid;
-            sp.Children.Add(promoStrip);
-
-            card.Child = sp;
-            return card;
+            panel.Child = stack;
+            return panel;
         }
 
-        private Button CreateAccentSoftButton(string text, double height)
+        private TextBlock CreateSectionHeader(string text, double topMargin)
         {
-            Button btn = new Button();
-            btn.Content = text;
-            btn.Height = height;
-            btn.Padding = new Thickness(6, 0, 6, 0);
-            btn.Cursor = Cursors.Hand;
-            btn.FontSize = 11.5;
-            btn.FontWeight = FontWeights.Bold;
-            btn.Foreground = new SolidColorBrush(Color.FromRgb(29, 78, 216));
-
-            string templateXaml =
-                "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>" +
-                "  <Border x:Name='bg' Background='#EFF6FF' BorderBrush='#BFDBFE' BorderThickness='1' CornerRadius='9'>" +
-                "    <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center' Margin='{TemplateBinding Padding}'/>" +
-                "  </Border>" +
-                "  <ControlTemplate.Triggers>" +
-                "    <Trigger Property='IsMouseOver' Value='True'>" +
-                "      <Setter TargetName='bg' Property='Background' Value='#DBEAFE'/>" +
-                "    </Trigger>" +
-                "    <Trigger Property='IsPressed' Value='True'>" +
-                "      <Setter TargetName='bg' Property='Background' Value='#BFDBFE'/>" +
-                "    </Trigger>" +
-                "  </ControlTemplate.Triggers>" +
-                "</ControlTemplate>";
-            btn.Template = (ControlTemplate)XamlReader.Parse(templateXaml);
-            return btn;
+            return new TextBlock
+            {
+                Text = text,
+                FontSize = 12,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = TextPrimary,
+                Margin = new Thickness(1, topMargin, 0, 5)
+            };
         }
 
-        private Border CreateCard()
+        private Border CreatePanel(Thickness padding)
         {
-            Border card = new Border();
-            card.Background = CardBg;
-            card.BorderBrush = CardBorder;
-            card.BorderThickness = new Thickness(1);
-            card.CornerRadius = new CornerRadius(14);
-            card.Padding = new Thickness(15, 13, 15, 13);
-            card.Effect = new DropShadowEffect
+            return new Border
             {
-                Color = Color.FromRgb(15, 23, 42),
-                Direction = 270,
-                ShadowDepth = 2,
-                BlurRadius = 10,
-                Opacity = 0.05
+                Background = SurfaceBg,
+                BorderBrush = BorderLight,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(4),
+                Padding = padding
             };
-            return card;
+        }
+
+        private Border CreateDivider()
+        {
+            return new Border
+            {
+                Height = 1,
+                Background = BorderDivider,
+                Margin = new Thickness(0, 8, 0, 8)
+            };
+        }
+
+        private TextBlock CreateInlineLink(string text, Action onClick)
+        {
+            TextBlock link = new TextBlock
+            {
+                Text = text,
+                Foreground = AccentLink,
+                Cursor = Cursors.Hand
+            };
+            link.MouseEnter += delegate { link.TextDecorations = TextDecorations.Underline; };
+            link.MouseLeave += delegate { link.TextDecorations = null; };
+            link.MouseLeftButtonUp += delegate
+            {
+                if (onClick != null) onClick();
+            };
+            return link;
         }
 
         private Button CreatePrimaryButton()
         {
-            Button btn = new Button();
-            btn.Height = 48;
-            btn.Cursor = Cursors.Hand;
-            btn.BorderThickness = new Thickness(0);
+            Button btn = new Button
+            {
+                Height = 36,
+                Cursor = Cursors.Hand,
+                ToolTip = "사라진 마우스 커서를 즉시 복구합니다."
+            };
 
             string templateXaml =
                 "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>" +
-                "  <Border x:Name='bg' CornerRadius='10'>" +
-                "    <Border.Background>" +
-                "      <LinearGradientBrush StartPoint='0,0' EndPoint='1,0'>" +
-                "        <GradientStop Color='#2563EB' Offset='0'/>" +
-                "        <GradientStop Color='#0284C7' Offset='1'/>" +
-                "      </LinearGradientBrush>" +
-                "    </Border.Background>" +
-                "    <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center' Margin='14,0'/>" +
+                "  <Border x:Name='bg' Background='#0067C0' BorderBrush='#005A9E' BorderThickness='1' CornerRadius='4'>" +
+                "    <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center' Margin='12,0'/>" +
                 "  </Border>" +
                 "  <ControlTemplate.Triggers>" +
                 "    <Trigger Property='IsMouseOver' Value='True'>" +
-                "      <Setter TargetName='bg' Property='Opacity' Value='0.93'/>" +
+                "      <Setter TargetName='bg' Property='Background' Value='#1874C5'/>" +
                 "    </Trigger>" +
                 "    <Trigger Property='IsPressed' Value='True'>" +
-                "      <Setter TargetName='bg' Property='Opacity' Value='0.84'/>" +
+                "      <Setter TargetName='bg' Property='Background' Value='#005BA9'/>" +
                 "    </Trigger>" +
                 "  </ControlTemplate.Triggers>" +
                 "</ControlTemplate>";
             btn.Template = (ControlTemplate)XamlReader.Parse(templateXaml);
 
-            StackPanel content = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            TextBlock label = new TextBlock
+            StackPanel content = new StackPanel
             {
-                Text = "지금 커서 되살리기",
-                FontSize = 14.5,
-                FontWeight = FontWeights.Bold,
+                Orientation = Orientation.Horizontal,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            content.Children.Add(new TextBlock
+            {
+                Text = "지금 커서 복구",
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
                 Foreground = Brushes.White,
                 VerticalAlignment = VerticalAlignment.Center
-            };
-            content.Children.Add(label);
-
-            Border shortcutPill = new Border
+            });
+            _primaryHotkeyHint = new TextBlock
             {
-                Background = new SolidColorBrush(Color.FromArgb(48, 255, 255, 255)),
-                CornerRadius = new CornerRadius(6),
-                Padding = new Thickness(7, 2, 7, 2),
-                Margin = new Thickness(10, 0, 0, 0),
+                FontSize = 11.5,
+                Foreground = new SolidColorBrush(Color.FromRgb(219, 234, 254)),
+                Margin = new Thickness(7, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
-            _heroHotkeyHintText = new TextBlock
-            {
-                FontSize = 11,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = Brushes.White
-            };
-            shortcutPill.Child = _heroHotkeyHintText;
-            content.Children.Add(shortcutPill);
+            content.Children.Add(_primaryHotkeyHint);
 
             btn.Content = content;
             return btn;
@@ -864,25 +914,27 @@ namespace FixCursor
 
         private Button CreateSecondaryButton(string text, double height)
         {
-            Button btn = new Button();
-            btn.Content = text;
-            btn.Height = height;
-            btn.Cursor = Cursors.Hand;
-            btn.FontSize = 12;
-            btn.FontWeight = FontWeights.SemiBold;
-            btn.Foreground = new SolidColorBrush(Color.FromRgb(51, 65, 85));
+            Button btn = new Button
+            {
+                Content = text,
+                Height = height,
+                Cursor = Cursors.Hand,
+                FontSize = 12,
+                Foreground = TextPrimary
+            };
 
             string templateXaml =
                 "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>" +
-                "  <Border x:Name='bg' Background='#F1F5F9' BorderBrush='#CBD5E1' BorderThickness='1' CornerRadius='9'>" +
+                "  <Border x:Name='bg' Background='#FBFBFB' BorderBrush='#CCCCCC' BorderThickness='1' CornerRadius='4'>" +
                 "    <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center' Margin='{TemplateBinding Padding}'/>" +
                 "  </Border>" +
                 "  <ControlTemplate.Triggers>" +
                 "    <Trigger Property='IsMouseOver' Value='True'>" +
-                "      <Setter TargetName='bg' Property='Background' Value='#E2E8F0'/>" +
+                "      <Setter TargetName='bg' Property='Background' Value='#F0F0F0'/>" +
+                "      <Setter TargetName='bg' Property='BorderBrush' Value='#B8B8B8'/>" +
                 "    </Trigger>" +
                 "    <Trigger Property='IsPressed' Value='True'>" +
-                "      <Setter TargetName='bg' Property='Background' Value='#CBD5E1'/>" +
+                "      <Setter TargetName='bg' Property='Background' Value='#E5E5E5'/>" +
                 "    </Trigger>" +
                 "  </ControlTemplate.Triggers>" +
                 "</ControlTemplate>";
@@ -890,28 +942,31 @@ namespace FixCursor
             return btn;
         }
 
-        private Button CreateDangerGhostButton(string text, double height)
+        private Button CreateSubtleAccentButton(string text, double height)
         {
-            Button btn = new Button();
-            btn.Content = text;
-            btn.Height = height;
-            btn.Padding = new Thickness(11, 0, 11, 0);
-            btn.Cursor = Cursors.Hand;
-            btn.FontSize = 12;
-            btn.FontWeight = FontWeights.SemiBold;
-            btn.Foreground = new SolidColorBrush(Color.FromRgb(220, 38, 38));
+            Button btn = new Button
+            {
+                Content = text,
+                Height = height,
+                Padding = new Thickness(8, 0, 8, 0),
+                Cursor = Cursors.Hand,
+                FontSize = 11.5,
+                FontWeight = FontWeights.SemiBold,
+                Foreground = AccentLink
+            };
 
             string templateXaml =
                 "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='Button'>" +
-                "  <Border x:Name='bg' Background='#FEF2F2' BorderBrush='#FECACA' BorderThickness='1' CornerRadius='9'>" +
+                "  <Border x:Name='bg' Background='#F2F7FC' BorderBrush='#A7CBEB' BorderThickness='1' CornerRadius='4'>" +
                 "    <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center' Margin='{TemplateBinding Padding}'/>" +
                 "  </Border>" +
                 "  <ControlTemplate.Triggers>" +
                 "    <Trigger Property='IsMouseOver' Value='True'>" +
-                "      <Setter TargetName='bg' Property='Background' Value='#FEE2E2'/>" +
+                "      <Setter TargetName='bg' Property='Background' Value='#E6F0FA'/>" +
+                "      <Setter TargetName='bg' Property='BorderBrush' Value='#84B7E4'/>" +
                 "    </Trigger>" +
                 "    <Trigger Property='IsPressed' Value='True'>" +
-                "      <Setter TargetName='bg' Property='Background' Value='#FECACA'/>" +
+                "      <Setter TargetName='bg' Property='Background' Value='#D8E8F7'/>" +
                 "    </Trigger>" +
                 "  </ControlTemplate.Triggers>" +
                 "</ControlTemplate>";
@@ -919,75 +974,60 @@ namespace FixCursor
             return btn;
         }
 
-        private ControlTemplate CreateToggleSwitchTemplate()
+        private ControlTemplate CreateNativeCheckBoxTemplate()
         {
             string xaml =
                 "<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='CheckBox'>" +
-                "  <Border x:Name='track' Width='42' Height='24' CornerRadius='12' Background='#CBD5E1' SnapsToDevicePixels='True' Cursor='Hand'>" +
-                "    <Ellipse x:Name='thumb' Width='18' Height='18' Fill='White' HorizontalAlignment='Left' VerticalAlignment='Center' Margin='3,0,0,0'>" +
-                "      <Ellipse.Effect>" +
-                "        <DropShadowEffect ShadowDepth='1' BlurRadius='3' Opacity='0.22' Direction='270'/>" +
-                "      </Ellipse.Effect>" +
-                "    </Ellipse>" +
-                "  </Border>" +
+                "  <Grid Background='Transparent' Cursor='Hand'>" +
+                "    <Grid.ColumnDefinitions>" +
+                "      <ColumnDefinition Width='Auto'/>" +
+                "      <ColumnDefinition Width='*'/>" +
+                "    </Grid.ColumnDefinitions>" +
+                "    <Border x:Name='box' Grid.Column='0' Width='16' Height='16' CornerRadius='3' Background='White' BorderBrush='#8A8A8A' BorderThickness='1' VerticalAlignment='Center' SnapsToDevicePixels='True'>" +
+                "      <Path x:Name='check' Data='M 0,3.2 L 3,6.2 L 8.5,0' Stroke='White' StrokeThickness='1.75' StrokeStartLineCap='Round' StrokeEndLineCap='Round' StrokeLineJoin='Round' Width='9.5' Height='7.5' Stretch='Uniform' HorizontalAlignment='Center' VerticalAlignment='Center' Visibility='Collapsed'/>" +
+                "    </Border>" +
+                "    <ContentPresenter Grid.Column='1' Margin='8,0,0,1' VerticalAlignment='Center' RecognizesAccessKey='True'/>" +
+                "  </Grid>" +
                 "  <ControlTemplate.Triggers>" +
-                "    <Trigger Property='IsChecked' Value='True'>" +
-                "      <Setter TargetName='track' Property='Background' Value='#2563EB'/>" +
-                "      <Setter TargetName='thumb' Property='HorizontalAlignment' Value='Right'/>" +
-                "      <Setter TargetName='thumb' Property='Margin' Value='0,0,3,0'/>" +
-                "    </Trigger>" +
                 "    <Trigger Property='IsMouseOver' Value='True'>" +
-                "      <Setter TargetName='track' Property='Opacity' Value='0.9'/>" +
+                "      <Setter TargetName='box' Property='BorderBrush' Value='#4A4A4A'/>" +
+                "      <Setter TargetName='box' Property='Background' Value='#F5F5F5'/>" +
                 "    </Trigger>" +
+                "    <Trigger Property='IsChecked' Value='True'>" +
+                "      <Setter TargetName='box' Property='Background' Value='#0067C0'/>" +
+                "      <Setter TargetName='box' Property='BorderBrush' Value='#0067C0'/>" +
+                "      <Setter TargetName='check' Property='Visibility' Value='Visible'/>" +
+                "    </Trigger>" +
+                "    <MultiTrigger>" +
+                "      <MultiTrigger.Conditions>" +
+                "        <Condition Property='IsChecked' Value='True'/>" +
+                "        <Condition Property='IsMouseOver' Value='True'/>" +
+                "      </MultiTrigger.Conditions>" +
+                "      <Setter TargetName='box' Property='Background' Value='#1874C5'/>" +
+                "      <Setter TargetName='box' Property='BorderBrush' Value='#1874C5'/>" +
+                "    </MultiTrigger>" +
                 "  </ControlTemplate.Triggers>" +
                 "</ControlTemplate>";
             return (ControlTemplate)XamlReader.Parse(xaml);
         }
 
-        private CheckBox AddToggleRow(StackPanel container, ControlTemplate toggleTemplate, string title, string desc, bool addTopDivider)
+        private CheckBox AddCheckBox(StackPanel container, ControlTemplate template, string label, string tooltip, Thickness margin)
         {
-            if (addTopDivider)
+            CheckBox chk = new CheckBox
             {
-                Border div = new Border
-                {
-                    Height = 1,
-                    Background = new SolidColorBrush(Color.FromRgb(241, 245, 249)),
-                    Margin = new Thickness(0, 5.5, 0, 5.5)
-                };
-                container.Children.Add(div);
-            }
-
-            Grid row = new Grid();
-            row.Background = Brushes.Transparent;
-            row.Cursor = Cursors.Hand;
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            StackPanel texts = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
-            TextBlock t = new TextBlock { Text = title, FontSize = 12.5, FontWeight = FontWeights.SemiBold, Foreground = TextPrimary };
-            TextBlock d = new TextBlock { Text = desc, FontSize = 11, Foreground = TextSecondary, Margin = new Thickness(0, 1.5, 0, 0), TextWrapping = TextWrapping.Wrap };
-            texts.Children.Add(t);
-            texts.Children.Add(d);
-            Grid.SetColumn(texts, 0);
-            row.Children.Add(texts);
-
-            CheckBox chk = new CheckBox();
-            chk.Template = toggleTemplate;
-            chk.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(chk, 1);
-            row.Children.Add(chk);
-
-            // Clicking anywhere on the text toggles the checkbox cleanly
-            texts.MouseLeftButtonUp += delegate
-            {
-                chk.IsChecked = !(chk.IsChecked == true);
+                Content = label,
+                ToolTip = tooltip,
+                Template = template,
+                FontSize = 12,
+                Foreground = TextPrimary,
+                Margin = margin,
+                HorizontalAlignment = HorizontalAlignment.Stretch
             };
-
-            container.Children.Add(row);
+            container.Children.Add(chk);
             return chk;
         }
 
-        private void HookToggleEvents()
+        private void HookCheckBoxEvents()
         {
             RoutedEventHandler saveBasic = delegate
             {
@@ -1057,7 +1097,7 @@ namespace FixCursor
         private void RenderHotkeyDisplay()
         {
             string formatted = AppSettings.FormatHotkey(_settings.HotkeyModifiers, _settings.HotkeyVk);
-            _heroHotkeyHintText.Text = formatted;
+            _primaryHotkeyHint.Text = "(" + formatted + ")";
 
             _keycapsPanel.Children.Clear();
             List<string> tokens = AppSettings.GetHotkeyTokens(_settings.HotkeyModifiers, _settings.HotkeyVk);
@@ -1068,8 +1108,7 @@ namespace FixCursor
                     _keycapsPanel.Children.Add(new TextBlock
                     {
                         Text = "+",
-                        FontSize = 12,
-                        FontWeight = FontWeights.Bold,
+                        FontSize = 11.5,
                         Foreground = TextSecondary,
                         Margin = new Thickness(5, 0, 5, 0),
                         VerticalAlignment = VerticalAlignment.Center
@@ -1078,18 +1117,18 @@ namespace FixCursor
 
                 Border cap = new Border
                 {
-                    Background = Brushes.White,
-                    BorderBrush = new SolidColorBrush(Color.FromRgb(203, 213, 225)),
-                    BorderThickness = new Thickness(1, 1, 1, 2),
-                    CornerRadius = new CornerRadius(5),
-                    Padding = new Thickness(8, 2, 8, 2),
+                    Background = SurfaceBg,
+                    BorderBrush = new SolidColorBrush(Color.FromRgb(200, 200, 200)),
+                    BorderThickness = new Thickness(1),
+                    CornerRadius = new CornerRadius(3),
+                    Padding = new Thickness(6, 1, 6, 2),
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 cap.Child = new TextBlock
                 {
                     Text = tokens[i],
-                    FontSize = 12,
-                    FontWeight = FontWeights.Bold,
+                    FontSize = 11.5,
+                    FontWeight = FontWeights.Medium,
                     Foreground = TextPrimary
                 };
                 _keycapsPanel.Children.Add(cap);
@@ -1100,29 +1139,28 @@ namespace FixCursor
         {
             _isCapturingHotkey = true;
             _changeHotkeyBtn.Content = "취소";
-            _hotkeyBox.Background = new SolidColorBrush(Color.FromRgb(239, 246, 255));
+            _hotkeyBox.Background = new SolidColorBrush(Color.FromRgb(240, 246, 252));
             _hotkeyBox.BorderBrush = AccentBlue;
             _keycapsPanel.Children.Clear();
             _keycapsPanel.Children.Add(new TextBlock
             {
-                Text = "원하는 키 조합을 누르세요… (Esc 취소)",
-                FontSize = 12,
-                FontWeight = FontWeights.SemiBold,
-                Foreground = AccentBlue,
+                Text = "키 조합을 누르세요 (Esc 취소)",
+                FontSize = 11.5,
+                Foreground = AccentLink,
                 VerticalAlignment = VerticalAlignment.Center
             });
-            _hotkeyNoteText.Text = "예: Ctrl + Alt + M, Ctrl + Shift + C, Alt + Q, F9 등";
+            _hotkeyNoteText.Text = "예: Ctrl+Alt+M, Ctrl+Shift+C, Alt+Q, F9 등";
             _hotkeyNoteText.Foreground = TextSecondary;
             _hotkeyNoteText.Visibility = Visibility.Visible;
-            Focus();
+            Keyboard.Focus(this);
         }
 
         private void StopHotkeyCapture(bool clearNote)
         {
             _isCapturingHotkey = false;
             _changeHotkeyBtn.Content = "변경";
-            _hotkeyBox.Background = new SolidColorBrush(Color.FromRgb(248, 250, 252));
-            _hotkeyBox.BorderBrush = CardBorder;
+            _hotkeyBox.Background = new SolidColorBrush(Color.FromRgb(250, 250, 250));
+            _hotkeyBox.BorderBrush = BorderInput;
             RenderHotkeyDisplay();
             if (clearNote)
             {
@@ -1165,8 +1203,8 @@ namespace FixCursor
             bool isFunctionKey = (vk >= 0x70 && vk <= 0x87);
             if (winMods == 0 && !isFunctionKey)
             {
-                _hotkeyNoteText.Text = "일반 키는 Ctrl, Alt, Shift 중 하나 이상과 함께 눌러 주세요 (또는 F1~F12 단독 사용 가능).";
-                _hotkeyNoteText.Foreground = new SolidColorBrush(Color.FromRgb(180, 83, 9));
+                _hotkeyNoteText.Text = "일반 키는 Ctrl, Alt, Shift 중 하나 이상과 함께 눌러 주세요. (F1~F12는 단독 사용 가능)";
+                _hotkeyNoteText.Foreground = StatusAmber;
                 _hotkeyNoteText.Visibility = Visibility.Visible;
                 return;
             }
@@ -1186,19 +1224,18 @@ namespace FixCursor
                 _settings.HotkeyVk = vk;
                 _settings.Save();
                 StopHotkeyCapture(false);
-                UpdateHotkeyStatusBadge(true);
-                _hotkeyNoteText.Text = string.Format("✓ 단축키가 [{0}] (으)로 적용되었습니다.", AppSettings.FormatHotkey(mods, vk));
-                _hotkeyNoteText.Foreground = new SolidColorBrush(Color.FromRgb(6, 95, 70));
+                UpdateHotkeyStatus(true);
+                _hotkeyNoteText.Text = string.Format("단축키가 {0} 으로 변경되었습니다.", AppSettings.FormatHotkey(mods, vk));
+                _hotkeyNoteText.Foreground = StatusGreen;
                 _hotkeyNoteText.Visibility = Visibility.Visible;
             }
             else
             {
-                // Restore previous hotkey if possible
                 bool restored = _onHotkeyChanged != null && _onHotkeyChanged(prevMods, prevVk);
                 StopHotkeyCapture(false);
-                UpdateHotkeyStatusBadge(restored);
-                _hotkeyNoteText.Text = string.Format("⚠ [{0}] 단축키는 다른 프로그램에서 이미 사용 중입니다. 다른 조합을 선택해 주세요.", AppSettings.FormatHotkey(mods, vk));
-                _hotkeyNoteText.Foreground = new SolidColorBrush(Color.FromRgb(180, 83, 9));
+                UpdateHotkeyStatus(restored);
+                _hotkeyNoteText.Text = string.Format("{0} 은(는) 다른 프로그램에서 사용 중입니다. 다른 조합을 선택해 주세요.", AppSettings.FormatHotkey(mods, vk));
+                _hotkeyNoteText.Foreground = StatusAmber;
                 _hotkeyNoteText.Visibility = Visibility.Visible;
             }
         }
@@ -1208,19 +1245,20 @@ namespace FixCursor
             CursorStatusInfo info = CursorRecoveryEngine.GetCursorStatus();
             if (info.IsShowing)
             {
-                _liveCursorDot.Fill = new SolidColorBrush(Color.FromRgb(16, 185, 129));
-                _liveCursorText.Text = string.Format("커서 상태: 정상 표시 중   ·   현재 좌표 ({0}, {1})", info.X, info.Y);
+                _liveCursorDot.Fill = StatusGreen;
+                _liveCursorStateText.Text = "커서 상태: 정상";
             }
             else if (info.IsSuppressed)
             {
-                _liveCursorDot.Fill = new SolidColorBrush(Color.FromRgb(100, 116, 139));
-                _liveCursorText.Text = string.Format("커서 상태: 터치/펜 대기 중   ·   좌표 ({0}, {1})", info.X, info.Y);
+                _liveCursorDot.Fill = TextMuted;
+                _liveCursorStateText.Text = "커서 상태: 터치/펜 대기";
             }
             else
             {
-                _liveCursorDot.Fill = new SolidColorBrush(Color.FromRgb(245, 158, 11));
-                _liveCursorText.Text = string.Format("커서 상태: 숨겨짐 감지됨!   ·   좌표 ({0}, {1})", info.X, info.Y);
+                _liveCursorDot.Fill = StatusAmber;
+                _liveCursorStateText.Text = "커서 상태: 숨겨짐 감지";
             }
+            _liveCursorCoordText.Text = string.Format("좌표 ({0}, {1})", info.X, info.Y);
         }
     }
 }
