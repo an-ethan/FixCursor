@@ -102,7 +102,7 @@ namespace FixCursor
                         {
                             _lastAutoRecoveryTime = now;
                             ResetTracking();
-                            _triggerRecovery("마우스 흔들기 감지");
+                            _triggerRecovery(Strings.T("마우스 흔들기 감지", "Mouse shake"));
                             return;
                         }
                     }
@@ -134,7 +134,7 @@ namespace FixCursor
                             {
                                 _lastAutoRecoveryTime = now;
                                 ResetTracking();
-                                _triggerRecovery("숨겨진 커서 자동 감지");
+                                _triggerRecovery(Strings.T("숨겨진 커서 자동 감지", "Hidden cursor detected"));
                                 return;
                             }
                         }

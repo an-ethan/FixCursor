@@ -3,16 +3,35 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Windows.Input;
 using Microsoft.Win32;
+#if STORE_BUILD
+using Windows.ApplicationModel;
+using Windows.ApplicationModel.Activation;
+using Windows.Foundation;
+#endif
 
 namespace FixCursor
 {
+    internal enum StartupToggleStatus
+    {
+        Succeeded,
+        DisabledByUser,
+        DisabledByPolicy,
+        NotPackaged,
+        Failed
+    }
+
     internal sealed class AppSettings
     {
         private const string StartupRegistryPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string StartupValueName = "FixCursor";
+#if STORE_BUILD
+        private const string StoreStartupTaskId = "FixCursorStartupTask";
+#endif
 
         public uint HotkeyModifiers { get; set; }
         public uint HotkeyVk { get; set; }
@@ -140,6 +159,107 @@ namespace FixCursor
             }
         }
 
+#if STORE_BUILD
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern int GetCurrentPackageFullName(ref int packageFullNameLength, StringBuilder packageFullName);
+
+        public static bool IsPackagedApp()
+        {
+            try
+            {
+                int len = 0;
+                int res = GetCurrentPackageFullName(ref len, null);
+                // ERROR_INSUFFICIENT_BUFFER (122) or ERROR_SUCCESS (0) means running inside MSIX package
+                return res == 122 || res == 0;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static bool IsLaunchedByStartupTask()
+        {
+            if (!IsPackagedApp()) return false;
+            try
+            {
+                IActivatedEventArgs args = AppInstance.GetActivatedEventArgs();
+                return args != null && args.Kind == ActivationKind.StartupTask;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static T WaitWinRt<T>(IAsyncOperation<T> op, int timeoutMs)
+        {
+            using (ManualResetEventSlim done = new ManualResetEventSlim(false))
+            {
+                op.Completed = delegate { done.Set(); };
+                if (op.Status == AsyncStatus.Started)
+                {
+                    done.Wait(timeoutMs);
+                }
+                if (op.Status == AsyncStatus.Completed)
+                {
+                    return op.GetResults();
+                }
+                return default(T);
+            }
+        }
+
+        public static bool IsRunAtStartupEnabled()
+        {
+            if (!IsPackagedApp()) return false;
+            try
+            {
+                StartupTask task = WaitWinRt(StartupTask.GetAsync(StoreStartupTaskId), 2500);
+                if (task == null) return false;
+                return task.State == StartupTaskState.Enabled || task.State == StartupTaskState.EnabledByPolicy;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public static StartupToggleStatus SetRunAtStartupDetailed(bool enable)
+        {
+            if (!IsPackagedApp()) return StartupToggleStatus.NotPackaged;
+            try
+            {
+                StartupTask task = WaitWinRt(StartupTask.GetAsync(StoreStartupTaskId), 2500);
+                if (task == null) return StartupToggleStatus.Failed;
+
+                if (enable)
+                {
+                    StartupTaskState newState = WaitWinRt(task.RequestEnableAsync(), 3500);
+                    if (newState == StartupTaskState.Enabled || newState == StartupTaskState.EnabledByPolicy)
+                        return StartupToggleStatus.Succeeded;
+                    if (newState == StartupTaskState.DisabledByUser)
+                        return StartupToggleStatus.DisabledByUser;
+                    if (newState == StartupTaskState.DisabledByPolicy)
+                        return StartupToggleStatus.DisabledByPolicy;
+                    return StartupToggleStatus.Failed;
+                }
+                else
+                {
+                    task.Disable();
+                    return StartupToggleStatus.Succeeded;
+                }
+            }
+            catch
+            {
+                return StartupToggleStatus.Failed;
+            }
+        }
+
+        public static bool SetRunAtStartup(bool enable)
+        {
+            return SetRunAtStartupDetailed(enable) == StartupToggleStatus.Succeeded;
+        }
+#else
         public static bool IsRunAtStartupEnabled()
         {
             try
@@ -157,13 +277,13 @@ namespace FixCursor
             }
         }
 
-        public static bool SetRunAtStartup(bool enable)
+        public static StartupToggleStatus SetRunAtStartupDetailed(bool enable)
         {
             try
             {
                 using (RegistryKey key = Registry.CurrentUser.OpenSubKey(StartupRegistryPath, true))
                 {
-                    if (key == null) return false;
+                    if (key == null) return StartupToggleStatus.Failed;
                     if (enable)
                     {
                         string exePath = Assembly.GetExecutingAssembly().Location;
@@ -176,14 +296,20 @@ namespace FixCursor
                             key.DeleteValue(StartupValueName, false);
                         }
                     }
-                    return true;
+                    return StartupToggleStatus.Succeeded;
                 }
             }
             catch
             {
-                return false;
+                return StartupToggleStatus.Failed;
             }
         }
+
+        public static bool SetRunAtStartup(bool enable)
+        {
+            return SetRunAtStartupDetailed(enable) == StartupToggleStatus.Succeeded;
+        }
+#endif
 
         public static List<string> GetHotkeyTokens(uint modifiers, uint vk)
         {

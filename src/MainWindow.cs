@@ -95,14 +95,14 @@ namespace FixCursor
             _onMinimizeToTray = onMinimizeToTray;
             _onExitRequested = onExitRequested;
 
-            Title = "FixCursor - 마우스 커서 살리기";
+            Title = Strings.T("FixCursor - 마우스 커서 살리기", "FixCursor - Mouse Cursor Recovery");
             Width = 448;
             SizeToContent = SizeToContent.Height;
             MaxHeight = Math.Max(540, SystemParameters.WorkArea.Height - 24);
             ResizeMode = ResizeMode.CanMinimize;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Background = PageBg;
-            FontFamily = UiFont;
+            FontFamily = Strings.IsKorean ? UiFont : new FontFamily("Segoe UI, Malgun Gothic");
             Focusable = true;
             UseLayoutRounding = true;
             SnapsToDevicePixels = true;
@@ -162,9 +162,11 @@ namespace FixCursor
         {
             if (result == null) return;
             string timeStr = result.Timestamp.ToString("HH:mm:ss");
-            string centerNote = result.MovedToCenter ? "화면 중앙 이동" : "현재 위치 유지";
+            string centerNote = result.MovedToCenter
+                ? Strings.T("화면 중앙 이동", "Centered")
+                : Strings.T("현재 위치 유지", "Position kept");
             _feedbackText.Text = string.Format(
-                "복구 완료 ({0}, {1}, {2}) · 누적 {3}회",
+                Strings.T("복구 완료 ({0}, {1}, {2}) · 누적 {3}회", "Recovered ({0}, {1}, {2}) · Total {3}"),
                 result.Reason,
                 centerNote,
                 timeStr,
@@ -199,13 +201,13 @@ namespace FixCursor
             {
                 _statusDot.Fill = StatusGreen;
                 _statusText.Foreground = TextSecondary;
-                _statusText.Text = "대기 중";
+                _statusText.Text = Strings.T("대기 중", "Ready");
             }
             else
             {
                 _statusDot.Fill = StatusAmber;
                 _statusText.Foreground = StatusAmber;
-                _statusText.Text = "단축키 충돌";
+                _statusText.Text = Strings.T("단축키 충돌", "Hotkey conflict");
             }
         }
 
@@ -285,7 +287,7 @@ namespace FixCursor
 
             TextBlock subtitleText = new TextBlock
             {
-                Text = "마우스 커서 복구 유틸리티",
+                Text = Strings.T("마우스 커서 복구 유틸리티", "Mouse Cursor Recovery Utility"),
                 FontSize = 11.5,
                 Foreground = TextSecondary,
                 Margin = new Thickness(0, 1, 0, 0)
@@ -339,15 +341,15 @@ namespace FixCursor
             {
                 if (_onRecoverRequested != null)
                 {
-                    _onRecoverRequested("복구 버튼");
+                    _onRecoverRequested(Strings.T("복구 버튼", "Recover button"));
                 }
             };
             actionRow.Children.Add(recoverBtn);
 
-            Button pingBtn = CreateSecondaryButton("위치 표시", 36);
+            Button pingBtn = CreateSecondaryButton(Strings.T("위치 표시", "Show Ping"), 36);
             pingBtn.MinWidth = 82;
             pingBtn.Padding = new Thickness(12, 0, 12, 0);
-            pingBtn.ToolTip = "현재 커서 위치에 원형 파동을 표시해 눈으로 찾게 합니다.";
+            pingBtn.ToolTip = Strings.T("현재 커서 위치에 원형 파동을 표시해 눈으로 찾게 합니다.", "Displays a brief ripple around the current cursor position.");
             Grid.SetColumn(pingBtn, 2);
             pingBtn.Click += delegate
             {
@@ -437,7 +439,11 @@ namespace FixCursor
 
             TextBlock msText = new TextBlock
             {
-                Text = "복구가 도움이 되셨다면 다른 무료 도구도 확인해 보세요.",
+#if STORE_BUILD
+                Text = Strings.T("복구가 도움이 되셨다면 개발자 블로그에서 사용 팁도 확인해 보세요.", "Helpful so far? Visit the developer blog for tips and updates."),
+#else
+                Text = Strings.T("복구가 도움이 되셨다면 다른 무료 도구도 확인해 보세요.", "Helpful so far? Check out more free tools on our blog."),
+#endif
                 FontSize = 11.2,
                 Foreground = new SolidColorBrush(Color.FromRgb(30, 58, 95)),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -446,7 +452,7 @@ namespace FixCursor
             Grid.SetColumn(msText, 0);
             msGrid.Children.Add(msText);
 
-            TextBlock msLink = CreateInlineLink("블로그 열기", delegate { AppLinks.OpenUrl(AppLinks.BlogFromMilestoneUrl); });
+            TextBlock msLink = CreateInlineLink(Strings.T("블로그 열기", "Open Blog"), delegate { AppLinks.OpenUrl(AppLinks.BlogFromMilestoneUrl); });
             msLink.FontSize = 11.2;
             msLink.Margin = new Thickness(10, 0, 0, 0);
             msLink.VerticalAlignment = VerticalAlignment.Center;
@@ -455,13 +461,13 @@ namespace FixCursor
 
             TextBlock msClose = new TextBlock
             {
-                Text = "닫기",
+                Text = Strings.T("닫기", "Dismiss"),
                 FontSize = 11.2,
                 Foreground = TextMuted,
                 Cursor = Cursors.Hand,
                 Margin = new Thickness(10, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center,
-                ToolTip = "다시 표시하지 않음"
+                ToolTip = Strings.T("다시 표시하지 않음", "Don't show again")
             };
             msClose.MouseLeftButtonUp += delegate
             {
@@ -476,7 +482,7 @@ namespace FixCursor
             body.Children.Add(_milestoneBanner);
 
             // 3. Hotkey Section
-            body.Children.Add(CreateSectionHeader("단축키", 13));
+            body.Children.Add(CreateSectionHeader(Strings.T("단축키", "Global Hotkey"), 13));
 
             Border hotkeyPanel = CreatePanel(new Thickness(10, 9, 10, 9));
             StackPanel hkStack = new StackPanel();
@@ -495,7 +501,7 @@ namespace FixCursor
                 Padding = new Thickness(8, 0, 8, 0),
                 Height = 30,
                 Cursor = Cursors.Hand,
-                ToolTip = "클릭한 뒤 원하는 키 조합을 누르면 변경됩니다."
+                ToolTip = Strings.T("클릭한 뒤 원하는 키 조합을 누르면 변경됩니다.", "Click and press your preferred key combination.")
             };
             _hotkeyBox.MouseLeftButtonUp += delegate { StartHotkeyCapture(); };
 
@@ -508,7 +514,7 @@ namespace FixCursor
             Grid.SetColumn(_hotkeyBox, 0);
             hkRow.Children.Add(_hotkeyBox);
 
-            _changeHotkeyBtn = CreateSecondaryButton("변경", 30);
+            _changeHotkeyBtn = CreateSecondaryButton(Strings.T("변경", "Change"), 30);
             _changeHotkeyBtn.MinWidth = 54;
             _changeHotkeyBtn.Margin = new Thickness(6, 0, 0, 0);
             _changeHotkeyBtn.Padding = new Thickness(10, 0, 10, 0);
@@ -520,11 +526,11 @@ namespace FixCursor
             Grid.SetColumn(_changeHotkeyBtn, 1);
             hkRow.Children.Add(_changeHotkeyBtn);
 
-            _resetHotkeyBtn = CreateSecondaryButton("기본값", 30);
+            _resetHotkeyBtn = CreateSecondaryButton(Strings.T("기본값", "Reset"), 30);
             _resetHotkeyBtn.MinWidth = 58;
             _resetHotkeyBtn.Margin = new Thickness(5, 0, 0, 0);
             _resetHotkeyBtn.Padding = new Thickness(9, 0, 9, 0);
-            _resetHotkeyBtn.ToolTip = "Ctrl + Alt + M 으로 초기화합니다.";
+            _resetHotkeyBtn.ToolTip = Strings.T("Ctrl + Alt + M 으로 초기화합니다.", "Reset to Ctrl + Alt + M.");
             _resetHotkeyBtn.Click += delegate
             {
                 StopHotkeyCapture(false);
@@ -549,44 +555,44 @@ namespace FixCursor
             body.Children.Add(hotkeyPanel);
 
             // 4. Settings Section (clean native checkboxes, tooltips for detail)
-            body.Children.Add(CreateSectionHeader("설정", 13));
+            body.Children.Add(CreateSectionHeader(Strings.T("설정", "Settings"), 13));
 
             Border optionsPanel = CreatePanel(new Thickness(12, 10, 12, 10));
             StackPanel optStack = new StackPanel();
 
             _chkCenter = AddCheckBox(optStack, checkboxTemplate,
-                "주 모니터 중앙으로 이동",
-                "복구 시 커서를 주 모니터 중앙으로 이동시킵니다.",
+                Strings.T("주 모니터 중앙으로 이동", "Center cursor on primary monitor"),
+                Strings.T("복구 시 커서를 주 모니터 중앙으로 이동시킵니다.", "Moves the cursor to the center of your primary monitor on recovery."),
                 new Thickness(0, 0, 0, 7));
             _chkPing = AddCheckBox(optStack, checkboxTemplate,
-                "복구 시 커서 위치 표시 (원형 파동)",
-                "복구 직후 커서 주변에 짧은 원형 파동을 띄워 위치를 알려줍니다.",
+                Strings.T("복구 시 커서 위치 표시 (원형 파동)", "Show ripple ping on recovery"),
+                Strings.T("복구 직후 커서 주변에 짧은 원형 파동을 띄워 위치를 알려줍니다.", "Displays a short ripple ring around the cursor after recovery."),
                 new Thickness(0, 0, 0, 7));
             _chkDeep = AddCheckBox(optStack, checkboxTemplate,
-                "강력 복구 (하드웨어 커서 재초기화)",
-                "그래픽 드라이버 오류로 투명해진 커서 레이어를 다시 초기화합니다.",
+                Strings.T("강력 복구 (하드웨어 커서 재초기화)", "Deep recovery (reset hardware cursor)"),
+                Strings.T("그래픽 드라이버 오류로 투명해진 커서 레이어를 다시 초기화합니다.", "Resets the GPU/DWM hardware cursor plane when drivers turn the cursor invisible."),
                 new Thickness(0));
 
             optStack.Children.Add(CreateDivider());
 
             _chkShake = AddCheckBox(optStack, checkboxTemplate,
-                "마우스를 빠르게 흔들면 자동 복구",
-                "단축키가 기억나지 않을 때 마우스를 좌우로 빠르게 흔들어 복구합니다.",
+                Strings.T("마우스를 빠르게 흔들면 자동 복구", "Shake mouse quickly to recover"),
+                Strings.T("단축키가 기억나지 않을 때 마우스를 좌우로 빠르게 흔들어 복구합니다.", "Quickly shake the mouse left and right to trigger cursor recovery."),
                 new Thickness(0, 0, 0, 7));
             _chkAutoHidden = AddCheckBox(optStack, checkboxTemplate,
-                "숨겨진 커서 자동 감지 후 복구",
-                "커서가 숨겨진 상태로 일정 시간 이상 움직이면 자동으로 복구합니다.",
+                Strings.T("숨겨진 커서 자동 감지 후 복구", "Auto-recover when hidden cursor moves"),
+                Strings.T("커서가 숨겨진 상태로 일정 시간 이상 움직이면 자동으로 복구합니다.", "Automatically recovers if the cursor keeps moving while hidden."),
                 new Thickness(0, 0, 0, 7));
             _chkIgnoreFullscreen = AddCheckBox(optStack, checkboxTemplate,
-                "전체 화면 앱(게임·영상)에서는 자동 복구 안 함",
-                "게임이나 동영상 전체 화면 시청 중 오작동을 방지합니다.",
+                Strings.T("전체 화면 앱(게임·영상)에서는 자동 복구 안 함", "Pause auto-recovery in fullscreen apps"),
+                Strings.T("게임이나 동영상 전체 화면 시청 중 오작동을 방지합니다.", "Prevents accidental triggers during fullscreen games or videos."),
                 new Thickness(0));
 
             optStack.Children.Add(CreateDivider());
 
             _chkStartup = AddCheckBox(optStack, checkboxTemplate,
-                "Windows 시작 시 트레이로 자동 실행",
-                "PC를 켤 때 창을 띄우지 않고 작업 표시줄 트레이에서 대기합니다.",
+                Strings.T("Windows 시작 시 트레이로 자동 실행", "Start minimized to tray with Windows"),
+                Strings.T("PC를 켤 때 창을 띄우지 않고 작업 표시줄 트레이에서 대기합니다.", "Starts quietly in the system tray when you sign in to Windows."),
                 new Thickness(0));
 
             HookCheckBoxEvents();
@@ -594,8 +600,12 @@ namespace FixCursor
             optionsPanel.Child = optStack;
             body.Children.Add(optionsPanel);
 
-            // 5. Official Blog / Update & Sibling Tools Section
-            body.Children.Add(CreateSectionHeader("업데이트 및 무료 도구", 13));
+            // 5. Official Blog / Info Section
+#if STORE_BUILD
+            body.Children.Add(CreateSectionHeader(Strings.T("정보 및 안내", "About & Support"), 13));
+#else
+            body.Children.Add(CreateSectionHeader(Strings.T("업데이트 및 무료 도구", "Updates & Free Tools"), 13));
+#endif
             body.Children.Add(CreateBlogInfoPanel());
 
             shell.Children.Add(body);
@@ -616,7 +626,7 @@ namespace FixCursor
 
             TextBlock hint = new TextBlock
             {
-                Text = "창을 닫아도 트레이에서 계속 실행됩니다",
+                Text = Strings.T("창을 닫아도 트레이에서 계속 실행됩니다", "Closing keeps FixCursor running in tray"),
                 FontSize = 11,
                 Foreground = TextSecondary,
                 VerticalAlignment = VerticalAlignment.Center
@@ -624,7 +634,7 @@ namespace FixCursor
             Grid.SetColumn(hint, 0);
             footer.Children.Add(hint);
 
-            Button hideBtn = CreateSecondaryButton("트레이로 숨기기", 28);
+            Button hideBtn = CreateSecondaryButton(Strings.T("트레이로 숨기기", "Hide to Tray"), 28);
             hideBtn.Padding = new Thickness(11, 0, 11, 0);
             hideBtn.Click += delegate
             {
@@ -635,7 +645,7 @@ namespace FixCursor
             Grid.SetColumn(hideBtn, 1);
             footer.Children.Add(hideBtn);
 
-            Button exitBtn = CreateSecondaryButton("종료", 28);
+            Button exitBtn = CreateSecondaryButton(Strings.T("종료", "Exit"), 28);
             exitBtn.MinWidth = 58;
             exitBtn.Margin = new Thickness(6, 0, 0, 0);
             exitBtn.Padding = new Thickness(11, 0, 11, 0);
@@ -732,7 +742,11 @@ namespace FixCursor
             });
             brandRow.Children.Add(new TextBlock
             {
-                Text = " · 설치 없는 무료 Windows 도구 블로그",
+#if STORE_BUILD
+                Text = Strings.T(" · 개발자 공식 블로그 및 사용 안내", " · Official Developer Blog & Guide"),
+#else
+                Text = Strings.T(" · 설치 없는 무료 Windows 도구 블로그", " · Free Portable Windows Utilities"),
+#endif
                 FontSize = 11,
                 Foreground = TextSecondary,
                 VerticalAlignment = VerticalAlignment.Center
@@ -740,37 +754,71 @@ namespace FixCursor
             Grid.SetColumn(brandRow, 0);
             topRow.Children.Add(brandRow);
 
-            TextBlock shareLink = CreateInlineLink("추천 링크 복사", delegate
+#if STORE_BUILD
+            TextBlock shareLink = CreateInlineLink(Strings.T("안내 링크 복사", "Copy Guide Link"), delegate
             {
                 if (AppLinks.CopyShareMessage())
                 {
-                    ShowInfoNotice("블로그 다운로드 주소가 복사되었습니다. 메신저나 문서에 붙여넣어 공유할 수 있습니다.");
+                    ShowInfoNotice(Strings.T(
+                        "FixCursor 사용 안내 주소가 복사되었습니다. 메신저나 문서에 붙여넣어 공유할 수 있습니다.",
+                        "Guide link copied to clipboard."));
                 }
             });
             shareLink.FontSize = 11;
             shareLink.VerticalAlignment = VerticalAlignment.Center;
-            shareLink.ToolTip = "FixCursor 블로그 다운로드 주소를 클립보드에 복사합니다.";
+            shareLink.ToolTip = Strings.T("FixCursor 공식 안내 주소를 클립보드에 복사합니다.", "Copy the FixCursor guide URL to your clipboard.");
+#else
+            TextBlock shareLink = CreateInlineLink(Strings.T("추천 링크 복사", "Copy Share Link"), delegate
+            {
+                if (AppLinks.CopyShareMessage())
+                {
+                    ShowInfoNotice(Strings.T(
+                        "블로그 다운로드 주소가 복사되었습니다. 메신저나 문서에 붙여넣어 공유할 수 있습니다.",
+                        "Share link copied to clipboard."));
+                }
+            });
+            shareLink.FontSize = 11;
+            shareLink.VerticalAlignment = VerticalAlignment.Center;
+            shareLink.ToolTip = Strings.T("FixCursor 블로그 다운로드 주소를 클립보드에 복사합니다.", "Copy the FixCursor download URL to your clipboard.");
+#endif
             Grid.SetColumn(shareLink, 1);
             topRow.Children.Add(shareLink);
 
             stack.Children.Add(topRow);
 
-            // Clear blog update & browse buttons
+            // Clear blog action buttons
             Grid btnRow = new Grid { Margin = new Thickness(0, 8, 0, 0) };
             btnRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             btnRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(6) });
             btnRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            Button updateBtn = CreateSubtleAccentButton("최신 버전 확인 (블로그)", 28);
-            updateBtn.ToolTip = "공식 블로그 배포 글에서 최신 버전과 변경 내역을 확인합니다.";
+#if STORE_BUILD
+            Button guideBtn = CreateSubtleAccentButton(Strings.T("사용 안내 · 문의 (블로그)", "User Guide & Support"), 28);
+            guideBtn.ToolTip = Strings.T("공식 블로그에서 FixCursor 상세 사용법과 문의를 확인합니다.", "Open the FixCursor user guide and feedback page.");
+            guideBtn.Click += delegate { AppLinks.OpenUrl(AppLinks.StoreGuideFromAppUrl); };
+            Grid.SetColumn(guideBtn, 0);
+            btnRow.Children.Add(guideBtn);
+
+            Button blogBtn = CreateSecondaryButton(Strings.T("개발자 블로그 (App Craft)", "Developer Blog (App Craft)"), 28);
+            blogBtn.FontSize = 11.5;
+            blogBtn.Padding = new Thickness(8, 0, 8, 0);
+            blogBtn.ToolTip = Strings.T("App Craft 개발자 공식 블로그를 엽니다.", "Visit the App Craft official developer blog.");
+            blogBtn.Click += delegate { AppLinks.OpenUrl(AppLinks.StoreBlogFromAppUrl); };
+            Grid.SetColumn(blogBtn, 2);
+            btnRow.Children.Add(blogBtn);
+
+            stack.Children.Add(btnRow);
+#else
+            Button updateBtn = CreateSubtleAccentButton(Strings.T("최신 버전 확인 (블로그)", "Check Updates (Blog)"), 28);
+            updateBtn.ToolTip = Strings.T("공식 블로그 배포 글에서 최신 버전과 변경 내역을 확인합니다.", "Check for the latest version on the official blog.");
             updateBtn.Click += delegate { AppLinks.OpenUrl(AppLinks.BlogUpdateFromAppUrl); };
             Grid.SetColumn(updateBtn, 0);
             btnRow.Children.Add(updateBtn);
 
-            Button blogBtn = CreateSecondaryButton("다른 무료 앱 둘러보기", 28);
+            Button blogBtn = CreateSecondaryButton(Strings.T("다른 무료 앱 둘러보기", "More Free Apps"), 28);
             blogBtn.FontSize = 11.5;
             blogBtn.Padding = new Thickness(8, 0, 8, 0);
-            blogBtn.ToolTip = "App Craft 공식 블로그에서 다른 무료 유틸리티를 확인합니다.";
+            blogBtn.ToolTip = Strings.T("App Craft 공식 블로그에서 다른 무료 유틸리티를 확인합니다.", "Browse more free utilities on the App Craft blog.");
             blogBtn.Click += delegate { AppLinks.OpenUrl(AppLinks.BlogFromAppUrl); };
             Grid.SetColumn(blogBtn, 2);
             btnRow.Children.Add(blogBtn);
@@ -787,7 +835,7 @@ namespace FixCursor
                 Padding = new Thickness(9, 6, 9, 6),
                 Margin = new Thickness(0, 8, 0, 0),
                 Cursor = Cursors.Hand,
-                ToolTip = "블로그에서 K-SecRemover 안내 및 다운로드를 엽니다."
+                ToolTip = Strings.T("블로그에서 K-SecRemover 안내 및 다운로드를 엽니다.", "Open K-SecRemover on the App Craft blog.")
             };
             siblingRow.MouseLeftButtonUp += delegate { AppLinks.OpenUrl(AppLinks.KSecRemoverBlogUrl); };
             siblingRow.MouseEnter += delegate { siblingRow.Background = new SolidColorBrush(Color.FromRgb(242, 246, 251)); };
@@ -799,12 +847,13 @@ namespace FixCursor
                 TextTrimming = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center
             };
-            siblingText.Inlines.Add(new Run("함께 쓰는 도구: ") { Foreground = TextSecondary });
+            siblingText.Inlines.Add(new Run(Strings.T("함께 쓰는 도구: ", "Also try: ")) { Foreground = TextSecondary });
             siblingText.Inlines.Add(new Run("K-SecRemover") { Foreground = AccentLink, FontWeight = FontWeights.SemiBold });
-            siblingText.Inlines.Add(new Run(" (은행·공공기관 보안 프로그램 정리)") { Foreground = TextSecondary });
+            siblingText.Inlines.Add(new Run(Strings.T(" (은행·공공기관 보안 프로그램 정리)", " (Korean security bloatware remover)")) { Foreground = TextSecondary });
 
             siblingRow.Child = siblingText;
             stack.Children.Add(siblingRow);
+#endif
 
             panel.Child = stack;
             return panel;
@@ -867,7 +916,7 @@ namespace FixCursor
             {
                 Height = 36,
                 Cursor = Cursors.Hand,
-                ToolTip = "사라진 마우스 커서를 즉시 복구합니다."
+                ToolTip = Strings.T("사라진 마우스 커서를 즉시 복구합니다.", "Immediately recover a missing or invisible mouse cursor.")
             };
 
             string templateXaml =
@@ -893,7 +942,7 @@ namespace FixCursor
             };
             content.Children.Add(new TextBlock
             {
-                Text = "지금 커서 복구",
+                Text = Strings.T("지금 커서 복구", "Recover Cursor Now"),
                 FontSize = 12.5,
                 FontWeight = FontWeights.SemiBold,
                 Foreground = Brushes.White,
@@ -1059,12 +1108,31 @@ namespace FixCursor
             {
                 if (_isSyncingUi) return;
                 bool want = _chkStartup.IsChecked == true;
-                bool ok = AppSettings.SetRunAtStartup(want);
-                if (!ok)
+                StartupToggleStatus status = AppSettings.SetRunAtStartupDetailed(want);
+                if (status != StartupToggleStatus.Succeeded)
                 {
                     _isSyncingUi = true;
                     try { _chkStartup.IsChecked = AppSettings.IsRunAtStartupEnabled(); }
                     finally { _isSyncingUi = false; }
+
+                    if (status == StartupToggleStatus.DisabledByUser)
+                    {
+                        ShowInfoNotice(Strings.T(
+                            "Windows 설정(앱 > 시작 프로그램)에서 FixCursor가 꺼져 있습니다. Windows 설정에서 다시 켜 주세요.",
+                            "FixCursor is disabled in Windows Settings (Apps > Startup). Please re-enable it there."));
+                    }
+                    else if (status == StartupToggleStatus.DisabledByPolicy)
+                    {
+                        ShowInfoNotice(Strings.T(
+                            "시스템 정책에 의해 시작 프로그램 등록이 제한되어 있습니다.",
+                            "Startup registration is restricted by system policy."));
+                    }
+                    else if (status == StartupToggleStatus.NotPackaged)
+                    {
+                        ShowInfoNotice(Strings.T(
+                            "Microsoft Store 패키지 설치 환경에서 자동 실행 설정이 활성화됩니다.",
+                            "Startup task is available when installed from Microsoft Store."));
+                    }
                 }
                 if (_onSettingsChanged != null) _onSettingsChanged();
             };
@@ -1138,18 +1206,18 @@ namespace FixCursor
         private void StartHotkeyCapture()
         {
             _isCapturingHotkey = true;
-            _changeHotkeyBtn.Content = "취소";
+            _changeHotkeyBtn.Content = Strings.T("취소", "Cancel");
             _hotkeyBox.Background = new SolidColorBrush(Color.FromRgb(240, 246, 252));
             _hotkeyBox.BorderBrush = AccentBlue;
             _keycapsPanel.Children.Clear();
             _keycapsPanel.Children.Add(new TextBlock
             {
-                Text = "키 조합을 누르세요 (Esc 취소)",
+                Text = Strings.T("키 조합을 누르세요 (Esc 취소)", "Press key combination (Esc to cancel)"),
                 FontSize = 11.5,
                 Foreground = AccentLink,
                 VerticalAlignment = VerticalAlignment.Center
             });
-            _hotkeyNoteText.Text = "예: Ctrl+Alt+M, Ctrl+Shift+C, Alt+Q, F9 등";
+            _hotkeyNoteText.Text = Strings.T("예: Ctrl+Alt+M, Ctrl+Shift+C, Alt+Q, F9 등", "e.g. Ctrl+Alt+M, Ctrl+Shift+C, Alt+Q, F9");
             _hotkeyNoteText.Foreground = TextSecondary;
             _hotkeyNoteText.Visibility = Visibility.Visible;
             Keyboard.Focus(this);
@@ -1158,7 +1226,7 @@ namespace FixCursor
         private void StopHotkeyCapture(bool clearNote)
         {
             _isCapturingHotkey = false;
-            _changeHotkeyBtn.Content = "변경";
+            _changeHotkeyBtn.Content = Strings.T("변경", "Change");
             _hotkeyBox.Background = new SolidColorBrush(Color.FromRgb(250, 250, 250));
             _hotkeyBox.BorderBrush = BorderInput;
             RenderHotkeyDisplay();
@@ -1203,7 +1271,9 @@ namespace FixCursor
             bool isFunctionKey = (vk >= 0x70 && vk <= 0x87);
             if (winMods == 0 && !isFunctionKey)
             {
-                _hotkeyNoteText.Text = "일반 키는 Ctrl, Alt, Shift 중 하나 이상과 함께 눌러 주세요. (F1~F12는 단독 사용 가능)";
+                _hotkeyNoteText.Text = Strings.T(
+                    "일반 키는 Ctrl, Alt, Shift 중 하나 이상과 함께 눌러 주세요. (F1~F12는 단독 사용 가능)",
+                    "Use Ctrl, Alt, or Shift with regular keys (F1-F12 can be used alone).");
                 _hotkeyNoteText.Foreground = StatusAmber;
                 _hotkeyNoteText.Visibility = Visibility.Visible;
                 return;
@@ -1225,7 +1295,9 @@ namespace FixCursor
                 _settings.Save();
                 StopHotkeyCapture(false);
                 UpdateHotkeyStatus(true);
-                _hotkeyNoteText.Text = string.Format("단축키가 {0} 으로 변경되었습니다.", AppSettings.FormatHotkey(mods, vk));
+                _hotkeyNoteText.Text = string.Format(
+                    Strings.T("단축키가 {0} 으로 변경되었습니다.", "Hotkey updated to {0}."),
+                    AppSettings.FormatHotkey(mods, vk));
                 _hotkeyNoteText.Foreground = StatusGreen;
                 _hotkeyNoteText.Visibility = Visibility.Visible;
             }
@@ -1234,7 +1306,9 @@ namespace FixCursor
                 bool restored = _onHotkeyChanged != null && _onHotkeyChanged(prevMods, prevVk);
                 StopHotkeyCapture(false);
                 UpdateHotkeyStatus(restored);
-                _hotkeyNoteText.Text = string.Format("{0} 은(는) 다른 프로그램에서 사용 중입니다. 다른 조합을 선택해 주세요.", AppSettings.FormatHotkey(mods, vk));
+                _hotkeyNoteText.Text = string.Format(
+                    Strings.T("{0} 은(는) 다른 프로그램에서 사용 중입니다. 다른 조합을 선택해 주세요.", "{0} is already in use by another app. Try a different shortcut."),
+                    AppSettings.FormatHotkey(mods, vk));
                 _hotkeyNoteText.Foreground = StatusAmber;
                 _hotkeyNoteText.Visibility = Visibility.Visible;
             }
@@ -1246,19 +1320,19 @@ namespace FixCursor
             if (info.IsShowing)
             {
                 _liveCursorDot.Fill = StatusGreen;
-                _liveCursorStateText.Text = "커서 상태: 정상";
+                _liveCursorStateText.Text = Strings.T("커서 상태: 정상", "Cursor: Visible");
             }
             else if (info.IsSuppressed)
             {
                 _liveCursorDot.Fill = TextMuted;
-                _liveCursorStateText.Text = "커서 상태: 터치/펜 대기";
+                _liveCursorStateText.Text = Strings.T("커서 상태: 터치/펜 대기", "Cursor: Touch/Pen standby");
             }
             else
             {
                 _liveCursorDot.Fill = StatusAmber;
-                _liveCursorStateText.Text = "커서 상태: 숨겨짐 감지";
+                _liveCursorStateText.Text = Strings.T("커서 상태: 숨겨짐 감지", "Cursor: Hidden detected");
             }
-            _liveCursorCoordText.Text = string.Format("좌표 ({0}, {1})", info.X, info.Y);
+            _liveCursorCoordText.Text = string.Format(Strings.T("좌표 ({0}, {1})", "Pos ({0}, {1})"), info.X, info.Y);
         }
     }
 }

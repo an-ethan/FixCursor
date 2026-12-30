@@ -1,4 +1,5 @@
 dist/
+store/staging/
 *.log
 *.user
 *.suo
